@@ -36,7 +36,7 @@ universe u v w x y z o
 
 /-- A player-reindexed state translation that keeps each incumbent's outcome law, with a Markov
 kernel representing each target deviation by legal source deviations. -/
-structure MixtureSimulation {S : Type u} {I : Type v} {T : Type w} {J : Type x}
+structure MixtureSimulation {I : Type u} {S : Type v} {J : Type w} {T : Type x}
     {O : Type o} [MeasurableSpace S] [MeasurableSpace T] [MeasurableSpace O]
     (sourceDeviation : I → S → S → Prop) (targetDeviation : J → T → T → Prop)
     (sourceLaw : Kernel S O) (targetLaw : Kernel T O) where
@@ -61,8 +61,8 @@ attribute [instance] MixtureSimulation.isMarkov_simulate
 
 namespace MixtureSimulation
 
-variable {S : Type u} {I : Type v} {T : Type w} {J : Type x}
-    {U : Type y} {K : Type z} {O : Type o}
+variable {I : Type u} {S : Type v} {J : Type w} {T : Type x}
+    {K : Type y} {U : Type z} {O : Type o}
     [MeasurableSpace S] [MeasurableSpace T] [MeasurableSpace U] [MeasurableSpace O]
     {DP : I → S → S → Prop} {DQ : J → T → T → Prop} {DR : K → U → U → Prop}
     {LP : Kernel S O} {LQ : Kernel T O} {LR : Kernel U O}
@@ -214,7 +214,7 @@ section Evaluation
 
 variable {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
     (f : MixtureSimulation DP DQ LP LQ)
-    {P : EquilibriumProblem S I V} {Q : EquilibriumProblem T J V}
+    {P : EquilibriumProblem I S V} {Q : EquilibriumProblem J T V}
     (u : I → O → V)
     (hP : ∀ i s, P.value i s = ∫ o, u i o ∂LP s)
     (hQ : ∀ j t, Q.value j t = ∫ o, u (f.deviatorMap j) o ∂LQ t)
@@ -295,7 +295,7 @@ theorem exists_source_deviation_ge (f : MixtureSimulation DP DQ LP LQ)
 /-- Real utility evaluation converts a law-mixture certificate to a simulation
 by selecting an admissible source deviation whose value is at least its mean. -/
 def toSimulation (f : MixtureSimulation DP DQ LP LQ)
-    {P : EquilibriumProblem S I ℝ} {Q : EquilibriumProblem T J ℝ}
+    {P : EquilibriumProblem I S ℝ} {Q : EquilibriumProblem J T ℝ}
     (u : I → O → ℝ)
     (hP : ∀ i s, P.value i s = ∫ o, u i o ∂LP s)
     (hQ : ∀ j t, Q.value j t = ∫ o, u (f.deviatorMap j) o ∂LQ t)
@@ -333,9 +333,9 @@ end MixtureSimulation
 
 namespace GameMorphism
 
-variable {S : Type u} {I : Type v} {T : Type w} {J : Type x} {O : Type o} {V : Type*}
+variable {I : Type u} {S : Type v} {J : Type w} {T : Type x} {O : Type o} {V : Type*}
     [MeasurableSpace S] [MeasurableSpace T] [MeasurableSpace O]
-    {P : EquilibriumProblem S I V} {Q : EquilibriumProblem T J V}
+    {P : EquilibriumProblem I S V} {Q : EquilibriumProblem J T V}
 
 /-- On a discrete target measurable space, exact lifts can be chosen measurably.
 Equality of incumbent laws is a separate hypothesis from reward preservation. -/

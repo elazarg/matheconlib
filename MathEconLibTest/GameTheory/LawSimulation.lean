@@ -287,7 +287,7 @@ theorem no_constant_law_simulation : IsEmpty (MixtureSimulation terminal.deviati
   have h := congrArg (fun μ : Measure Bool ↦ μ {true}) (f.incumbent_law_eq ())
   norm_num [Kernel.const_apply] at h
 
-def invalidTarget : EquilibriumProblem (Fin 3) Unit ℝ := target.refine (fun q ↦ q = 0)
+def invalidTarget : EquilibriumProblem Unit (Fin 3) ℝ := target.refine (fun q ↦ q = 0)
 
 /-- Deviation optimality cannot override an invalid incumbent. -/
 theorem invalid_image : ¬ invalidTarget.IsEquilibrium (inclusion true) := by
@@ -302,7 +302,7 @@ theorem invalid_deviation_excludes : ¬ invalidTarget.IsEquilibrium 0 := by
   norm_num [invalidTarget, target, EquilibriumProblem.refine,
     EquilibriumProblem.ofDeviation] at hd
 
-def localTarget : EquilibriumProblem (Fin 3) Unit ℝ := target.refine (fun q ↦ q = 2)
+def localTarget : EquilibriumProblem Unit (Fin 3) ℝ := target.refine (fun q ↦ q = 2)
 
 /-- Local transport works even though the same inclusion fails global validity preservation. -/
 theorem local_target_equilibrium : localTarget.IsEquilibrium (inclusion true) := by
@@ -325,10 +325,10 @@ lemma partial_integrable (b : Bool) :
     Integrable (fun _ : Unit ↦ (1 : ℝ)) (partialLaw b) ↔ b = false := by
   cases b <;> simp [partialLaw, integrable_const_iff, isFiniteMeasure_iff]
 
-def integrableSource : EquilibriumProblem Bool Unit ℝ :=
+def integrableSource : EquilibriumProblem Unit Bool ℝ :=
   .ofExpectedValue (fun _ _ b ↦ b = false) partialLaw (fun _ _ ↦ 1)
 
-def integrableTarget : EquilibriumProblem Bool Unit ℝ :=
+def integrableTarget : EquilibriumProblem Unit Bool ℝ :=
   .ofExpectedValue (fun _ _ _ ↦ True) partialLaw (fun _ _ ↦ 1)
 
 theorem integrable_source_equilibrium : integrableSource.IsEquilibrium false := by

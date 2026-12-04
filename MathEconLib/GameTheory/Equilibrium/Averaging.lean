@@ -28,10 +28,10 @@ universe u v w x r
 
 namespace EquilibriumProblem
 
-variable {S : Type u} {I : Type v} {T : Type w} {J : Type x} {V : Type r}
+variable {I : Type u} {S : Type v} {J : Type w} {T : Type x} {V : Type r}
     [MeasurableSpace S] [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
     [PartialOrder V] [IsOrderedAddMonoid V] [IsOrderedModule ℝ V] [ClosedIciTopology V]
-    {P : EquilibriumProblem S I V} {Q : EquilibriumProblem T J V}
+    {P : EquilibriumProblem I S V} {Q : EquilibriumProblem J T V}
 
 /-- Averaging admissible deviations transports optimality for ordered vector
 values. The represented target value may be smaller than its source mean. -/
@@ -64,8 +64,8 @@ end EquilibriumProblem
 
 namespace GameSimulation
 
-variable {S : Type u} {I : Type v} {T : Type w} {J : Type x} [MeasurableSpace S]
-    {P : EquilibriumProblem S I ℝ} {Q : EquilibriumProblem T J ℝ}
+variable {I : Type u} {S : Type v} {J : Type w} {T : Type x} [MeasurableSpace S]
+    {P : EquilibriumProblem I S ℝ} {Q : EquilibriumProblem J T ℝ}
 
 /-- Integrable scalar mixture bounds yield one admissible dominating witness.
 The null-set exclusion ensures that the witness is a legal deviation. -/

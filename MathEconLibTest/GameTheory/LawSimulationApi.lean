@@ -31,12 +31,12 @@ namespace MathEconLibTest.GameTheory.LawSimulationApi
 
 /-! ## Expected-utility problems -/
 
-example : {S : Type*} → {I : Type*} → {O : Type*} → {V : Type*} → [MeasurableSpace O] →
+example : {I : Type*} → {S : Type*} → {O : Type*} → {V : Type*} → [MeasurableSpace O] →
     [NormedAddCommGroup V] → [NormedSpace ℝ V] → [CompleteSpace V] → (I → S → S → Prop) → (S →
-    Measure O) → (I → O → V) → EquilibriumProblem S I V :=
+    Measure O) → (I → O → V) → EquilibriumProblem I S V :=
   @EquilibriumProblem.ofExpectedValue
 
-example : ∀ {S : Type*} {I : Type*} {O : Type*} [MeasurableSpace O] (D : I → S → S → Prop) (L : S →
+example : ∀ {I : Type*} {S : Type*} {O : Type*} [MeasurableSpace O] (D : I → S → S → Prop) (L : S →
     Measure O) [∀ (s : S), IsProbabilityMeasure (L s)] (u : I → O → ℝ) (a c : I → ℝ), (∀ (i : I), 0
     < a i) → ∀ (s : S), (EquilibriumProblem.ofExpectedValue D L fun (i : I) (o : O) => a i * u i o +
     c i).IsEquilibrium s ↔ (EquilibriumProblem.ofExpectedValue D L u).IsEquilibrium s :=
@@ -44,18 +44,18 @@ example : ∀ {S : Type*} {I : Type*} {O : Type*} [MeasurableSpace O] (D : I →
 
 /-! ## Averaging -/
 
-example : ∀ {S : Type*} {I : Type*} {T : Type*} {J : Type*} {V : Type*} [MeasurableSpace S]
+example : ∀ {I : Type*} {S : Type*} {J : Type*} {T : Type*} {V : Type*} [MeasurableSpace S]
     [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V] [PartialOrder V] [IsOrderedAddMonoid
-    V] [IsOrderedModule ℝ V] [ClosedIciTopology V] {P : EquilibriumProblem S I V} {Q :
-    EquilibriumProblem T J V} {s : S} {t : T}, P.IsEquilibrium s → ∀ (g : J → I), Q.valid t → (∀ (j
+    V] [IsOrderedModule ℝ V] [ClosedIciTopology V] {P : EquilibriumProblem I S V} {Q :
+    EquilibriumProblem J T V} {s : S} {t : T}, P.IsEquilibrium s → ∀ (g : J → I), Q.valid t → (∀ (j
     : J), P.value (g j) s ≤ Q.value j t) → (∀ (j : J) (t' : T), Q.deviation j t t' → ∃ (μ :
     ProbabilityMeasure S), Integrable (P.value (g j)) (μ : Measure S) ∧ (∀ᵐ (s' : S) ∂(μ : Measure
     S), P.deviation (g j) s s') ∧ Q.value j t' ≤ ∫ (s' : S), P.value (g j) s' ∂(μ : Measure S)) →
     Q.IsEquilibrium t :=
   @EquilibriumProblem.IsEquilibrium.of_integral_bounds
 
-example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → [MeasurableSpace S] → {P :
-    EquilibriumProblem S I ℝ} → {Q : EquilibriumProblem T J ℝ} → (f : S → T) → (g : J → I) → (∀ (j :
+example : {I : Type*} → {S : Type*} → {J : Type*} → {T : Type*} → [MeasurableSpace S] → {P :
+    EquilibriumProblem I S ℝ} → {Q : EquilibriumProblem J T ℝ} → (f : S → T) → (g : J → I) → (∀ (j :
     J) (s : S), P.value (g j) s ≤ Q.value j (f s)) → (∀ (s : S), P.valid s → Q.valid (f s)) → (∀ (j
     : J) (s : S) (t : T), Q.deviation j (f s) t → ∃ (μ : ProbabilityMeasure S), Integrable (P.value
     (g j)) (μ : Measure S) ∧ (∀ᵐ (s' : S) ∂(μ : Measure S), P.deviation (g j) s s') ∧ Q.value j t ≤
@@ -72,7 +72,7 @@ example : ∀ {A : Type*} {B : Type*} {O : Type*} [MeasurableSpace A] [Measurabl
     ∂AP a) → ∫ (o : O), u o ∂BQ b ≤ ∫ (o : O), u o ∂BP b :=
   @ComparisonMixture.preserves_at
 
-example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {O : Type*} → [MeasurableSpace S]
+example : {I : Type*} → {S : Type*} → {J : Type*} → {T : Type*} → {O : Type*} → [MeasurableSpace S]
     → [MeasurableSpace T] → [MeasurableSpace O] → {sourceDeviation : I → S → S → Prop} →
     {targetDeviation : J → T → T → Prop} → {sourceLaw : Kernel S O} → {targetLaw : Kernel T O} →
     (toFun : S → T) → (deviatorMap : J → I) → (simulate : J → S → Kernel T S) → (∀ (j : J) (s : S),
@@ -83,12 +83,12 @@ example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {O : T
     targetLaw :=
   @MixtureSimulation.mk
 
-example : {S : Type*} → {I : Type*} → {O : Type*} → [MeasurableSpace S] → [MeasurableSpace O] → (D :
+example : {I : Type*} → {S : Type*} → {O : Type*} → [MeasurableSpace S] → [MeasurableSpace O] → (D :
     I → S → S → Prop) → (L : Kernel S O) → (∀ (i : I) (s : S), MeasurableSet {s' : S | D i s s'}) →
     MixtureSimulation D D L L :=
   @MixtureSimulation.id
 
-example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {U : Type*} → {K : Type*} → {O :
+example : {I : Type*} → {S : Type*} → {J : Type*} → {T : Type*} → {K : Type*} → {U : Type*} → {O :
     Type*} → [MeasurableSpace S] → [MeasurableSpace T] → [MeasurableSpace U] → [MeasurableSpace O] →
     {DP : I → S → S → Prop} → {DQ : J → T → T → Prop} → {DR : K → U → U → Prop} → {LP : Kernel S O}
     → {LQ : Kernel T O} → {LR : Kernel U O} → MixtureSimulation DQ DR LQ LR → MixtureSimulation DP
@@ -96,7 +96,7 @@ example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {U : T
     LR :=
   @MixtureSimulation.comp
 
-example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {O : Type*} → [MeasurableSpace S]
+example : {I : Type*} → {S : Type*} → {J : Type*} → {T : Type*} → {O : Type*} → [MeasurableSpace S]
     → [MeasurableSpace T] → [MeasurableSpace O] → {DP : I → S → S → Prop} → {DQ : J → T → T → Prop}
     → {LP : Kernel S O} → {LQ : Kernel T O} → (f : S → T) → (g : J → I) → (lift : J → S → T → S) →
     (∀ (j : J) (s : S), Measurable (lift j s)) → (∀ (i : I) (s : S), MeasurableSet {s' : S | DP i s
@@ -105,10 +105,10 @@ example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {O : T
     MixtureSimulation DP DQ LP LQ :=
   @MixtureSimulation.ofExactLifts
 
-example : ∀ {S : Type*} {I : Type*} {T : Type*} {J : Type*} {O : Type*} [MeasurableSpace S]
+example : ∀ {I : Type*} {S : Type*} {J : Type*} {T : Type*} {O : Type*} [MeasurableSpace S]
     [MeasurableSpace T] [MeasurableSpace O] {DP : I → S → S → Prop} {DQ : J → T → T → Prop} {LP :
     Kernel S O} {LQ : Kernel T O} {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V] (f :
-    MixtureSimulation DP DQ LP LQ) {P : EquilibriumProblem S I V} {Q : EquilibriumProblem T J V} (u
+    MixtureSimulation DP DQ LP LQ) {P : EquilibriumProblem I S V} {Q : EquilibriumProblem J T V} (u
     : I → O → V), (∀ (i : I) (s : S), P.value i s = ∫ (o : O), u i o ∂LP s) → (∀ (j : J) (t : T),
     Q.value j t = ∫ (o : O), u (f.deviatorMap j) o ∂LQ t) → ∀ [CompleteSpace V] [PartialOrder V]
     [IsOrderedAddMonoid V] [IsOrderedModule ℝ V] [ClosedIciTopology V] {s : S}, (∀ (j : J) (s' : S),
@@ -118,10 +118,10 @@ example : ∀ {S : Type*} {I : Type*} {T : Type*} {J : Type*} {O : Type*} [Measu
     (f.deviatorMap j)) (LQ t)) → P.IsEquilibrium s → Q.IsEquilibrium (f.toFun s) :=
   @MixtureSimulation.transport
 
-example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {O : Type*} → [MeasurableSpace S]
+example : {I : Type*} → {S : Type*} → {J : Type*} → {T : Type*} → {O : Type*} → [MeasurableSpace S]
     → [MeasurableSpace T] → [MeasurableSpace O] → {DP : I → S → S → Prop} → {DQ : J → T → T → Prop}
     → {LP : Kernel S O} → {LQ : Kernel T O} → (f : MixtureSimulation DP DQ LP LQ) → {P :
-    EquilibriumProblem S I ℝ} → {Q : EquilibriumProblem T J ℝ} → (u : I → O → ℝ) → (∀ (i : I) (s :
+    EquilibriumProblem I S ℝ} → {Q : EquilibriumProblem J T ℝ} → (u : I → O → ℝ) → (∀ (i : I) (s :
     S), P.value i s = ∫ (o : O), u i o ∂LP s) → (∀ (j : J) (t : T), Q.value j t = ∫ (o : O), u
     (f.deviatorMap j) o ∂LQ t) → (∀ (j : J) (s s' : S), DP (f.deviatorMap j) s s' → Integrable (u
     (f.deviatorMap j)) (LP s') → P.deviation (f.deviatorMap j) s s') → (∀ (j : J) (s : S) (t : T),
@@ -130,7 +130,7 @@ example : {S : Type*} → {I : Type*} → {T : Type*} → {J : Type*} → {O : T
     t)) → GameSimulation P Q :=
   @MixtureSimulation.toSimulation
 
-example : ∀ {S : Type*} {I : Type*} {T : Type*} {J : Type*} {O : Type*} [MeasurableSpace S]
+example : ∀ {I : Type*} {S : Type*} {J : Type*} {T : Type*} {O : Type*} [MeasurableSpace S]
     [MeasurableSpace T] [MeasurableSpace O] {DP : I → S → S → Prop} {DQ : J → T → T → Prop} {LP :
     Kernel S O} {LQ : Kernel T O} {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
     [CompleteSpace V] [PartialOrder V] [IsOrderedAddMonoid V] [IsOrderedModule ℝ V]

@@ -28,14 +28,14 @@ open MeasureTheory
 
 namespace MathEconLib.GameTheory.EquilibriumProblem
 
-variable {S I O V : Type*} [MeasurableSpace O]
+variable {I S O V : Type*} [MeasurableSpace O]
     [NormedAddCommGroup V] [NormedSpace ℝ V]
 
 /-- Expected-utility evaluation admits precisely the supplied deviations with
 integrable deviator utility, and requires all incumbent utilities to be integrable. -/
 def ofExpectedValue [CompleteSpace V] (D : I → S → S → Prop) (L : S → Measure O)
     (u : I → O → V) :
-    EquilibriumProblem S I V where
+    EquilibriumProblem I S V where
   deviation i s t := D i s t ∧ Integrable (u i) (L t)
   value i s := ∫ o, u i o ∂L s
   valid s := ∀ i, Integrable (u i) (L s)

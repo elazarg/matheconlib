@@ -233,7 +233,7 @@ variable [MeasurableSpace O]
 and unilateral deviations satisfy the usual payoff integrability conditions. -/
 noncomputable def expectedNashProblem [DecidableEq ι] [NormedAddCommGroup V]
     [NormedSpace ℝ V] [CompleteSpace V] (G : OutcomeGame ι A (ProbabilityMeasure O))
-    (P : PayoffStructure ι O V) : EquilibriumProblem (∀ i, A i) ι V :=
+    (P : PayoffStructure ι O V) : EquilibriumProblem ι (∀ i, A i) V :=
   .ofExpectedValue IsUnilateralDeviation (fun a ↦ (G.outcome a : Measure O)) P.payoff
 
 /-- The expected Nash problem evaluates the expected payoff structure `P.expected`. -/
