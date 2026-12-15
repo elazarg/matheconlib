@@ -58,38 +58,49 @@ theorem MinimalExit.inside (ex : G.MinimalExit C x a J q ρ)
     (sub : C ⊆ H) (hi : ∀ t, 0 < ρ.mass t → t ∈ H) (n : ℕ) :
     G.Stays H (tremble x a J n) := (ex.scale n).trans_inside sub hi
 
-namespace Block
-variable (B : Block D η c V H C b w u)
-include B
+variable {m : S → I → ℝ} {κ : ℝ}
 
-theorem near_safe (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.Stays H x)
+theorem Admits.near_safe (hx : G.Admits m w η H x) (lt : η < κ)
     (a : Joint A s) (J : Finset I) :
-    ∀ᶠ n in atTop, ∀ i d, G.ordinary s D.m (tremble x a J n) i d ≤ w i + 3*η := by
+    ∀ᶠ n in atTop, ∀ i d, G.ordinary s m (tremble x a J n) i d ≤ w i + κ := by
   refine eventually_all.mpr fun i => eventually_all.mpr fun d => ?_
   have lim := ((continuous_play_mean i
-    (fun z : Joint A s => (G.move s z).mean (fun t => D.m t i)) d).tendsto x).comp
+    (fun z : Joint A s => (G.move s z).mean (fun t => m t i)) d).tendsto x).comp
     (tremble_limit x a J)
-  exact lim.eventually (ge_mem_nhds (((B.toPending.top_safe hx stay).2 i d).trans_lt
-    (by linarith only [B.land.small.1])))
+  exact lim.eventually (ge_mem_nhds ((hx.2 i d).trans_lt (add_lt_add_right lt _)))
 
-theorem escape (hs : s ∈ C) (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.Stays H x)
-    (ex : G.MinimalExit C x a J q ρ) :
+/-- A minimal departure from a bottom class must sometimes leave its
+parent. Otherwise a small independent change would give a forbidden edge. -/
+theorem MinimalExit.escapes (ex : G.MinimalExit C x a J q ρ)
+    (bot : FiniteGraph.BottomIn (G.Edge m w κ H) H C)
+    (lt : η < κ) (hs : s ∈ C) (hx : G.Admits m w η H x) :
     ∃ t, 0 < ρ.mass t ∧ t ∉ H := by
   by_contra! hi
-  obtain ⟨n, sn⟩ := (B.near_safe hx stay a J).exists
-  have st := B.close hs ⟨ex.inside B.sub hi n, sn⟩
+  obtain ⟨n, sn⟩ := (hx.near_safe lt a J).exists
+  have st : G.Stays C (tremble x a J n) := fun t ht =>
+    bot.2.2.1 s hs t ⟨bot.2.1 hs, _, ⟨ex.inside bot.2.1 hi n, sn⟩, ht⟩
   obtain ⟨t, pt⟩ := ρ.some_mass
   have hz := (ex.scale n) t
   rw [st.zero_exit] at hz
   have pq := ex.positive
   exact (show 0 < (1/((n:ℝ)+1))^J.card * q * ρ.mass t by positivity).ne hz
 
+namespace Block
+variable (B : Block D η c V H C b w u)
+include B
+
+theorem near_safe (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.Stays H x)
+    (a : Joint A s) (J : Finset I) :
+    ∀ᶠ n in atTop, ∀ i d, G.ordinary s D.m (tremble x a J n) i d ≤ w i + 3*η :=
+  (B.toPending.top_safe hx stay).near_safe (by linarith only [B.land.small.1]) a J
+
 theorem exit_low (hs : s ∈ C) (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.Stays H x)
     (ex : G.MinimalExit C x a J q ρ) :
     ρ.mean (fun t => G.live V t (u t)) < V s w := by
   rw [B.level s (B.sub hs)]
   by_contra! he
-  obtain ⟨t, pt, nt⟩ := B.escape hs hx stay ex
+  obtain ⟨t, pt, nt⟩ := ex.escapes B.bottom
+    (show η < 3 * η by linarith only [B.land.small.1]) hs (B.toPending.top_safe hx stay)
   have all (v) (_ : 0 < ρ.mass v) : G.live V v (u v) ≤ b := by
     by_cases mv : v ∈ H
     · simp [live, B.unsolved v mv, B.fixed v mv, B.level v mv]

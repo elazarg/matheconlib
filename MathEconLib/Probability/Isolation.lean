@@ -20,7 +20,7 @@ the mixed profile, labels and a positive cutoff. Continuity of the corner
 scores is a hypothesis, so taking the cutoff through zero is not automatic. -/
 noncomputable section
 namespace MathEconLib.Probability.Isolation
-open Filter Finset Topology ExitRatio RareGroups
+open Filter Finset Topology RareGroups
 variable {I : Type} [Fintype I] [DecidableEq I] {A : I → Type} [∀ i, Fintype (A i)]
 variable {P : Type} [MetricSpace P]
 

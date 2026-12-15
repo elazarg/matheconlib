@@ -5,7 +5,7 @@ Authors: Yannik Ole Schiffner
 -/
 module
 
-public import MathEconLib.Probability.ExitRatio
+public import MathEconLib.ForMathlib.Analysis.FiniteDimensionalImports
 
 /-!
 # Rare Groups

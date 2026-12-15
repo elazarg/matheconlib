@@ -27,7 +27,7 @@ open Filter Topology Finset Correction Discounted Occupation Nested Morse Game.T
 
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {C H : Finset S} {η c b g κ : ℝ} {D : G.Data}
+variable {G : Game A} {s : S} {C H : Finset S} {η c b g : ℝ} {D : G.Data}
     {ρ : Law S} {w α seed : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
     {x : Mix A s} {a : Joint A s} {J : Finset I} {q : ℝ}
     {k : I} {d : A s k} {f : I → S → ℝ}
@@ -176,16 +176,7 @@ theorem owner_raw (hs : s ∈ C) (hu : D.Inputs η u) (ha : α ≤ w)
     exact hz i h hn t ht
   rw [he] at zero ⊢
   by_cases hp : 0 < hazard G C (force x a {k})
-  · have stay : ∀ K, K ⊂ ({k} : Finset I) → G.Stays C (force x a K) := by
-      intro K hK
-      have h₀ : K = ∅ := by
-        apply card_eq_zero.mp
-        have h₁ := card_lt_card hK
-        rw [card_singleton] at h₁
-        exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ h₁)
-      rw [h₀,show force x a ∅ = x by funext j; simp [force]]
-      exact safe.1
-    obtain ⟨π,ex⟩ := larger stay (singleton_nonempty k) hp
+  · obtain ⟨π,ex⟩ := larger (safe.1.proper_singleton a k) (singleton_nonempty k) hp
     rw [expect_zero ex.exit hi] at zero
     have hc := R.owner_conditional hs hu ha hl hw hk (fun t ht => by simp [hfk,ht])
       hf safe ex ((mul_eq_zero.mp zero).resolve_left hp.ne')
@@ -204,17 +195,8 @@ end SharedContact
 itself. At a simultaneous birth the loss on exits from the entire pending
 set absorbs a small overshoot by newly exterior siblings. -/
 namespace SharedContact
-open scoped Classical
 
-theorem finite_gap {v : S → ℝ} (h : ∀ t ∉ H, v t < b) :
-    ∃ g : ℝ, 0 < g ∧ ∀ t ∉ H, v t < b - g := by
-  have he : ∀ᶠ g : ℝ in 𝓝 0, ∀ t ∉ H, v t < b - g := by
-    refine eventually_all.mpr fun t => eventually_all.mpr fun ht => ?_
-    filter_upwards [eventually_lt_nhds (sub_pos.mpr (h t ht))] with r hr
-    linarith only [hr]
-  exact ((show ∀ᶠ g : ℝ in 𝓝[>] 0, 0 < g from self_mem_nhdsWithin).and
-    (he.filter_mono nhdsWithin_le_nhds)).exists
-
+open Classical in
 /-- Direct bound with the hazard measured on the old, possibly
 larger, class. -/
 theorem exterior_gap {v : S → ℝ} (p : Law S) (sub : C ⊆ H)
@@ -230,6 +212,7 @@ theorem exterior_gap {v : S → ℝ} (p : Law S) (sub : C ⊆ H)
   simp only [outside,ht,hm,↓reduceIte,mul_one]
   linarith only [gap t hm]
 
+open Classical in
 theorem direct_gap {v : S → ℝ} (p : Law S) (gap : ∀ t ∉ C, v t ≤ b - g) :
     p.mean (fun t => if t ∈ C then 0 else v t - b) ≤ -g * p.mean (outside C) := by
   rw [← Law.smul]
@@ -240,25 +223,7 @@ theorem direct_gap {v : S → ℝ} (p : Law S) (gap : ∀ t ∉ C, v t ≤ b - g
   simp only [outside,ht,↓reduceIte,mul_one]
   linarith only [gap t ht]
 
-theorem sibling_gap {v : S → ℝ} (p : Law S) (sub : C ⊆ H)
-    (hg : 0 < g) (ratio : p.mean (outside C) ≤ κ * p.mean (outside H))
-    (near : ∀ t ∈ H, t ∉ C → v t ≤ b + g)
-    (low : ∀ t ∉ H, v t ≤ b - 2 * κ * g) :
-    p.mean (fun t => if t ∈ C then 0 else v t - b) ≤ -g * p.mean (outside C) := by
-  have ht : p.mean (fun t => if t ∈ C then 0 else v t - b) ≤
-      p.mean (fun t => g * outside C t - (2*κ*g) * outside H t) := by
-    apply Law.mono
-    intro t
-    by_cases hc : t ∈ C
-    · simp [hc,outside,sub hc]
-    by_cases hh : t ∈ H
-    · simp only [hc,hh,outside,↓reduceIte,mul_one,mul_zero,sub_zero]
-      linarith only [near t hh hc]
-    simp only [hc,hh,outside,↓reduceIte,mul_one]
-    linarith only [low t hh,hg]
-  rw [Law.sub,Law.smul,Law.smul] at ht
-  linarith only [ht,mul_le_mul_of_nonneg_left ratio hg.le]
-
+open Classical in
 /-- At the seed the lower bound is retained for every later admissible
 product with no higher coordinate minima. -/
 def SeedGap (G : Game A) (D : G.Data) (η : ℝ) (V : S → (I → ℝ) → ℝ)
@@ -268,70 +233,6 @@ def SeedGap (G : Game A) (D : G.Data) (η : ℝ) (V : S → (I → ℝ) → ℝ)
       if t ∈ C then 0 else G.live V t (u t) - b) ≤ -g * chance G C x k d) ∧
     ∀ a J q π, G.MinimalExit C x a J q π →
       π.mean (fun t => G.live V t (u t) - b) ≤ -g
-
-theorem seed_gap_of_ratio
-    (sub : C ⊆ H) (hg : 0 < g)
-    (ratio : ∀ s ∈ C, ∀ x : Mix A s, G.Admits D.m w η H x →
-      ∀ a J, (∀ K, K ⊂ J → G.Stays C (force x a K)) →
-      hazard G C (force x a J) ≤ κ * hazard G H (force x a J))
-    (near : ∀ t ∈ H, t ∉ C → G.live V t (u t) ≤ b + g)
-    (low : ∀ t ∉ H, G.live V t (u t) ≤ b - 2 * κ * g) :
-    SeedGap G D η V C w u b g := by
-  intro α ha s hs x hx
-  have safe : G.Admits D.m w η H x := ⟨hx.1.mono sub,
-    fun i d => (hx.2 i d).trans (add_le_add_left (ha i) _)⟩
-  have h (a : Joint A s) (J : Finset I) (st : ∀ K, K ⊂ J → G.Stays C (force x a K)) :=
-    sibling_gap (transition G (force x a J)) sub hg (ratio s hs x safe a J st) near low
-  constructor
-  · intro k d
-    obtain ⟨z,_⟩ := (joint x).some_mass
-    let a := Function.update z k d
-    have stay : ∀ K, K ⊂ ({k} : Finset I) → G.Stays C (force x a K) := by
-      intro K hK
-      have h₀ : K = ∅ := by
-        apply card_eq_zero.mp
-        have h₁ := card_lt_card hK
-        rw [card_singleton] at h₁
-        exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ h₁)
-      rw [h₀,show force x a ∅ = x by funext j; simp [force]]
-      exact hx.1
-    have he := h a {k} stay
-    rw [force_one,show a k = d from Function.update_self _ _ _] at he
-    exact he
-  intro a J q π ex
-  have he := h a J ex.stay
-  rw [expect ex.exit,show (transition G (force x a J)).mean (outside C) = q from
-    hazard_eq ex.exit,mul_comm (-g)] at he
-  exact le_of_mul_le_mul_left he ex.positive
-
-theorem seed_gap_near (P : Landscape D η c V)
-    (bot : FiniteGraph.BottomIn (G.Edge D.m w (3 * η) H) H C)
-    (near : ∀ t ∈ H, t ∉ C → G.live V t (u t) ≤ b)
-    (low : ∀ t ∉ H, G.live V t (u t) < b) :
-    ∃ g : ℝ, 0 < g ∧ ∀ᶠ v in 𝓝 u, SeedGap G D η V C w v b g := by
-  obtain ⟨κ,hκ,ratio⟩ := bottom_ratio bot (show η < 3*η by linarith only [P.small.1])
-  obtain ⟨δ,hδ,hl⟩ := finite_gap low
-  let g := δ / (2 * κ)
-  have hg : 0 < g := div_pos hδ (by positivity)
-  have he : 2 * κ * g = δ := mul_div_cancel₀ _ (by positivity)
-  have hc (t : S) : Continuous (fun v : S → I → ℝ => G.live V t (v t)) := by
-    by_cases ht : G.Statewise t
-    · simp only [live,ht,↓reduceIte]
-      exact continuous_const
-    simp only [live,ht,↓reduceIte]
-    exact (P.potential.smooth t).continuous.comp (continuous_apply t)
-  have h₁ : ∀ᶠ v in 𝓝 u, ∀ t ∈ H, t ∉ C → G.live V t (v t) ≤ b + g := by
-    refine eventually_all.mpr fun t => eventually_all.mpr fun ht =>
-      eventually_all.mpr fun hn => ?_
-    exact ((hc t).tendsto u).eventually
-      (ge_mem_nhds ((near t ht hn).trans_lt (lt_add_of_pos_right _ hg)))
-  have h₂ : ∀ᶠ v in 𝓝 u, ∀ t ∉ H, G.live V t (v t) ≤ b - 2*κ*g := by
-    rw [he]
-    refine eventually_all.mpr fun t => eventually_all.mpr fun ht => ?_
-    exact ((hc t).tendsto u).eventually (ge_mem_nhds (hl t ht))
-  refine ⟨g,hg,?_⟩
-  filter_upwards [h₁,h₂] with v hv hv'
-  exact seed_gap_of_ratio bot.2.1 hg ratio hv hv'
 
 theorem seed_bound (R : SharedContact D η c V C w)
     (hs : s ∈ C) (hu : D.Inputs η u) (ha : α ≤ w)
@@ -347,25 +248,59 @@ end SharedContact
 namespace Block
 open SharedContact
 
+open Classical in
 theorem seed_gap (B : Block D η c V H C b w u) :
     ∃ g : ℝ, 0 < g ∧ ∀ᶠ v in 𝓝 u, SeedGap G D η V C w v b g := by
-  refine seed_gap_near B.land B.bottom (fun t ht _ => ?_) B.low
-  simp [live,B.unsolved t ht,B.fixed t ht,B.level t ht]
+  let f (t : S) := G.live V t (u t) - b
+  have zero (t : S) (ht : t ∈ H) : f t = 0 := by
+    simp [f, live, B.unsolved t ht, B.fixed t ht, B.level t ht]
+  obtain ⟨d,hd,loss⟩ := bottom_loss B.bottom
+    (show η < 3 * η by linarith only [B.land.small.1]) f zero
+    (fun t ht => sub_neg.mpr (B.low t ht))
+  have near : ∀ᶠ v in 𝓝 u, ∀ t, G.live V t (v t) - b ≤ f t + d/2 := by
+    refine eventually_all.mpr fun t => ?_
+    have cont : Continuous (fun v : S → I → ℝ => G.live V t (v t)) := by
+      by_cases ht : G.Statewise t
+      · simp only [live,ht,↓reduceIte]
+        exact continuous_const
+      simp only [live,ht,↓reduceIte]
+      exact (B.land.potential.smooth t).continuous.comp (continuous_apply t)
+    exact ((cont.sub continuous_const).tendsto u).eventually
+      (ge_mem_nhds (lt_add_of_pos_right (f t) (half_pos hd)))
+  refine ⟨d/2,half_pos hd,?_⟩
+  filter_upwards [near] with v hv
+  intro α ha s hs x hx
+  have safe : G.Admits D.m w η C x :=
+    ⟨hx.1, fun i z => (hx.2 i z).trans (add_le_add_left (ha i) _)⟩
+  have bound (a : Joint A s) (J : Finset I) (st : ∀ K, K ⊂ J → G.Stays C (force x a K)) :
+      (transition G (force x a J)).mean
+        (fun t => if t ∈ C then 0 else G.live V t (v t) - b) ≤
+      -(d/2) * hazard G C (force x a J) := by
+    have point (t) : (if t ∈ C then 0 else G.live V t (v t) - b) ≤ f t + d/2 * outside C t := by
+      by_cases ht : t ∈ C
+      · simp [ht, outside, zero t (B.sub ht)]
+      simpa [outside, ht] using hv t
+    have av := (transition G (force x a J)).mono point
+    rw [Law.add, Law.smul] at av
+    unfold hazard at *
+    linarith only [av, loss s hs x safe a J st]
+  constructor
+  · intro k z
+    obtain ⟨y,_⟩ := (joint x).some_mass
+    let a := Function.update y k z
+    have h := bound a {k} (hx.1.proper_singleton a k)
+    rw [force_one,show a k = z from Function.update_self _ _ _] at h
+    exact h
+  intro a J q π ex
+  have h := bound a J ex.stay
+  rw [expect ex.exit,hazard_eq ex.exit,mul_comm (-(d/2))] at h
+  exact le_of_mul_le_mul_left h ex.positive
 
 end Block
 
 /-! The birth contact has a stationary gradient. Its diagonal
 need not vanish, even when it is used as an owner contact. -/
 namespace SharedContact
-
-theorem direct_seed_gap (h : ∀ t ∉ C, G.live V t (u t) ≤ b - g) :
-    SeedGap G D η V C w u b g := by
-  intro α ha s hs x hx
-  refine ⟨fun i d => direct_gap (G.response x i d) h,fun a J q π ex => ?_⟩
-  have he := direct_gap (transition G (force x a J)) h
-  rw [expect ex.exit,show (transition G (force x a J)).mean (outside C) = q from
-    hazard_eq ex.exit,mul_comm (-g)] at he
-  exact le_of_mul_le_mul_left he ex.positive
 
 variable (R : SharedContact D η c V C w)
 include R
@@ -394,16 +329,7 @@ theorem seed_owner_bound
     exact hz i h hn t ht
   rw [he] at zero ⊢
   by_cases hp : 0 < hazard G C (force x a {k})
-  · have stay : ∀ K, K ⊂ ({k} : Finset I) → G.Stays C (force x a K) := by
-      intro K hK
-      have h₀ : K = ∅ := by
-        apply card_eq_zero.mp
-        have h₁ := card_lt_card hK
-        rw [card_singleton] at h₁
-        exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ h₁)
-      rw [h₀,show force x a ∅ = x by funext j; simp [force]]
-      exact safe.1
-    obtain ⟨π,ex⟩ := larger stay (singleton_nonempty k) hp
+  · obtain ⟨π,ex⟩ := larger (safe.1.proper_singleton a k) (singleton_nonempty k) hp
     rw [expect_zero ex.exit hi] at zero
     have neutral (i : I) (h : ({k} : Finset I) = {i}) : π.mean (offset w u i) = 0 := by
       have eq := singleton_inj.mp h

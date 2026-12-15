@@ -5,6 +5,7 @@ Authors: Yannik Ole Schiffner
 -/
 module
 
+public import MathEconLib.ForMathlib.Combinatorics.BottomComponent
 public import MathEconLib.GameTheory.Stochastic.Index.Projection
 public import MathEconLib.Probability.FinDist.LawIntegral
 public import MathEconLib.ForMathlib.Analysis.Morse.Basic
@@ -554,6 +555,60 @@ def Communicates (m : S → I → ℝ) (w : I → ℝ) (r : ℝ) (C : Finset S) 
 
 variable {G} {C : Finset S} {x : Mix A s} {y w : I → ℝ} {D : G.Data}
     {η c : ℝ} {V : S → (I → ℝ) → ℝ}
+
+section
+variable {m : S → I → ℝ} {α : I → ℝ} {B : Finset S} {κ : ℝ}
+
+theorem Communicates.raise {x : I → ℝ} {r r' : ℝ}
+    (h : G.Communicates m α r C) (hα : ∀ i, α i + r ≤ x i + r') :
+    G.Communicates m x r' C := by
+  intro s hs t ht
+  have he : Relation.ReflTransGen (G.Edge m α r C) s t := h s hs t ht
+  refine Relation.ReflTransGen.mono ?_ s t he
+  rintro a v ⟨ha,y,hy,hv⟩
+  exact ⟨ha,y,⟨hy.1,fun i d => (hy.2 i d).trans (hα i)⟩,hv⟩
+
+/-- A bottom class of a graph communicates for its own smaller
+internal-state requirement. -/
+theorem communicates_bottom (h : FiniteGraph.BottomIn (G.Edge m α κ C) C B) :
+    G.Communicates m α κ B := by
+  intro s hs t ht
+  have step {v : S} (p : Relation.ReflTransGen (G.Edge m α κ C) s v) :
+      v ∈ B ∧ Relation.ReflTransGen (G.Edge m α κ B) s v := by
+    induction p with
+    | refl => exact ⟨hs,.refl⟩
+    | @tail a v _ he ih =>
+      obtain ⟨ha,y,hy,hv⟩ := he
+      have inside : G.Stays B y := fun z hz => h.2.2.1 a ih.1 z ⟨ha,y,hy,hz⟩
+      exact ⟨inside v hv,ih.2.tail ⟨ih.1,y,⟨inside,hy.2⟩,hv⟩⟩
+  exact (step (h.2.2.2 s hs t ht)).2
+
+theorem neutral_stay (bot : FiniteGraph.BottomIn (G.Edge m α κ C) C B)
+    (lt : η < κ) (hs : s ∈ B) (hx : G.Admits m α η C x) : G.Stays B x :=
+  fun t ht => bot.2.2.1 s hs t
+    ⟨bot.2.1 hs,x,⟨hx.1,fun i d => (hx.2 i d).trans (add_le_add_right lt.le _)⟩,ht⟩
+
+/-- There are only finitely many bottom classes. Choose one that occurs for
+arbitrarily small positive slack. Its routes may depend on the slack. -/
+theorem bottom_routes (G : Game A) (m : S → I → ℝ) (α : I → ℝ)
+    (η : ℝ) (ne : C.Nonempty) :
+    ∃ B, (∀ ρ, 0 < ρ → G.Communicates m (fun i => α i + η) ρ B) ∧
+      ∃ κ, η < κ ∧ FiniteGraph.BottomIn (G.Edge m α κ C) C B := by
+  have ev : ∀ᶠ κ : ℝ in 𝓝[>] η, ∃ B, FiniteGraph.BottomIn (G.Edge m α κ C) C B :=
+    Eventually.of_forall fun κ => FiniteGraph.exists_bottomIn (G.Edge m α κ C)
+      (fun s t he => by obtain ⟨_,x,hx,hp⟩ := he; exact hx.1 t hp) ne
+  obtain ⟨B,hB⟩ := frequently_exists.mp ev.frequently
+  obtain ⟨κ,bot,hκ⟩ := (hB.and_eventually self_mem_nhdsWithin).exists
+  refine ⟨B,?_,κ,hκ,bot⟩
+  intro ρ hp
+  have small : ∀ᶠ r in 𝓝[>] η, r < η + ρ :=
+    mem_nhdsWithin_of_mem_nhds (gt_mem_nhds (by linarith))
+  obtain ⟨r,hr,lt⟩ := (hB.and_eventually small).exists
+  exact (communicates_bottom hr).raise fun i => by
+    rw [add_assoc]
+    exact add_le_add_right lt.le _
+
+end
 
 theorem reachable {a : Joint A s} (ha : 0 < (joint x).mass a) (ht : 0 < (G.move s a).mass t) :
     0 < (transition G x).mass t :=

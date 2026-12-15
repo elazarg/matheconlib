@@ -316,19 +316,9 @@ theorem sub : C ⊆ H := B.bottom.2.1
 theorem close (hs : s ∈ C) (hx : G.Admits D.m w (3 * η) H x) : G.Stays C x :=
   fun t ht => B.bottom.2.2.1 s hs t ⟨B.sub hs, x, hx, ht⟩
 
-theorem region : Region D η c V C w := by
-  refine ⟨B.land, fun t ht => B.unsolved t (B.sub ht),
-    fun _ ht => B.toPending.box (B.sub ht), ?_⟩
-  intro r hr t ht
-  have aux {v : S} (p : Relation.ReflTransGen (G.Edge D.m w (3 * η) H) r v) :
-      v ∈ C ∧ Relation.ReflTransGen (G.Edge D.m w (3 * η) C) r v := by
-    induction p with
-    | refl => exact ⟨hr, .refl⟩
-    | @tail a v _ h ih =>
-      obtain ⟨_, y, hy, hv⟩ := h
-      have st := B.close ih.1 hy
-      exact ⟨st v hv, ih.2.tail ⟨ih.1, y, ⟨st, hy.2⟩, hv⟩⟩
-  exact (aux (B.bottom.2.2.2 r hr t ht)).2
+theorem region : Region D η c V C w :=
+  ⟨B.land, fun t ht => B.unsolved t (B.sub ht),
+    fun _ ht => B.toPending.box (B.sub ht), communicates_bottom B.bottom⟩
 
 theorem safe (hs : s ∈ C) (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.Stays H x) :
     G.Admits D.m w (3 * η) C x := by

@@ -39,19 +39,20 @@ theorem continuous_profit (f : S → ℝ) (w : I → ℝ) :
     continuous_const.mul ((continuous_joint_mean _).sub continuous_const)).add
       ((continuous_joint_mean _).sub continuous_const)
 
-private theorem compact_good : IsCompact {x : Mix A s | G.Admits m c 0 C x} := by
-  have stay : IsClosed {x : Mix A s | hazard G C x ≤ 0} := by
+theorem compact_admits {w : I → ℝ} {η : ℝ} (m : S → I → ℝ) (s : S) :
+    IsCompact {x : Mix A s | G.Admits m w η C x} := by
+  apply IsClosed.isCompact
+  have hc : Continuous (fun x : Mix A s => hazard G C x) := by
     simp only [hazard, transition_mean]
-    exact isClosed_le (continuous_joint_mean _) continuous_const
-  have eq : {x : Mix A s | G.Admits m c 0 C x} =
-      (⋂ i, ⋂ d, {x : Mix A s | (play i x d).mean
-        (fun a => (G.move s a).mean (fun t => m t i)) ≤ c i + 0}) ∩ {x | hazard G C x ≤ 0} := by
+    exact continuous_joint_mean _
+  have eq : {x : Mix A s | G.Admits m w η C x} =
+      {x | hazard G C x = 0} ∩ ⋂ i, ⋂ d, {x | G.ordinary s m x i d ≤ w i + η} := by
     ext x
-    simp only [Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred_eq]
-    exact ⟨fun h => ⟨h.2, (hazard_zero h.1).le⟩, fun h => ⟨hazard_closed h.2, h.1⟩⟩
+    simp only [Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred, Admits]
+    exact and_congr ⟨hazard_zero, fun h => hazard_closed h.le⟩ Iff.rfl
   rw [eq]
-  exact IsClosed.isCompact (IsClosed.inter (isClosed_iInter fun i =>
-    isClosed_iInter fun d => isClosed_le (continuous_play_mean i _ d) continuous_const) stay)
+  exact (isClosed_eq hc continuous_const).inter (isClosed_iInter fun i =>
+    isClosed_iInter fun d => isClosed_le (continuous_play_mean _ _ _) continuous_const)
 
 open Classical in
 private def contribution (G : Game A) (c : I → ℝ) (s : S) (x : Mix A s) :
@@ -76,7 +77,7 @@ theorem statewise_of_no_prices (cap : G.Cap m) (hc : ∀ s ∈ C, m s = c)
   classical
   let K := ⋃ s ∈ C, contribution G c s '' {x : Mix A s | G.Admits m c 0 C x}
   have compact : IsCompact K := by
-    refine C.isCompact_biUnion fun s _ => compact_good.image ?_
+    refine C.isCompact_biUnion fun s _ => (compact_admits m s).image ?_
     exact (continuous_pi fun t => (continuous_joint_mean
       (fun a => (G.move s a).mass t)).sub continuous_const).prodMk
         (continuous_pi fun i => (continuous_joint_mean _).sub continuous_const)

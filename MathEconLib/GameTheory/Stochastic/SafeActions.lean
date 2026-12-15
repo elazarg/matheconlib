@@ -191,20 +191,9 @@ rectangle stays inside the block, including simultaneous changes
 to actions outside the original supports. -/
 section
 theorem exit_of_not_stays (h : ¬ G.Stays C x) : ∃ q ρ, 0 < q ∧ G.Exit C x q ρ := by
-  have hp : 0 < Top.hazard G C x := by
-    unfold Stays at h
-    push Not at h
-    obtain ⟨t, ht, out⟩ := h
-    have le := single_le_sum (f := fun v => (transition G x).mass v * Top.outside C v)
-      (fun v _ => mul_nonneg ((transition G x).pos v) (show 0 ≤ Top.outside C v by
-        unfold Top.outside; split <;> norm_num)) (mem_univ t)
-    exact lt_of_lt_of_le (by simpa [Top.outside, out] using ht) le
+  have hp : 0 < Top.hazard G C x := lt_of_not_ge fun hn => h (Top.hazard_closed hn)
   obtain ⟨π, hπ⟩ := Top.conditioned x hp
   exact ⟨_, π, hp, hπ⟩
-
-theorem Stays.force_empty (h : G.Stays C x) (a : Joint A s) : G.Stays C (force x a ∅) := by
-  have eq : force x a ∅ = x := by funext j; simp [force]
-  exact eq.symm ▸ h
 
 theorem Stays.minimal (h : G.Stays C x) (hJ : ¬ G.Stays C (force x a J)) :
     ∃ K ⊆ J, ∃ q ρ, G.MinimalExit C x a K q ρ := by
@@ -271,9 +260,7 @@ theorem best_stays (hs : s ∈ C) (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.
   have eq : force x a {i} = Function.update x i (pointMass d) := by
     rw [force_one, show a i = d from Function.update_self _ _ _]
   have h : G.MinimalExit C x a {i} p π := by
-    refine ⟨singleton_nonempty _, hp, by rwa [eq], fun K hk => ?_⟩
-    rw [show K = ∅ from card_eq_zero.mp (by simpa using card_lt_card hk)]
-    exact (B.safe hs hx stay).1.force_empty a
+    exact ⟨singleton_nonempty _, hp, by rwa [eq], (B.safe hs hx stay).1.proper_singleton a i⟩
   apply B.exclusion hs hx stay down h
   intro j hj
   have ej := singleton_inj.mp hj

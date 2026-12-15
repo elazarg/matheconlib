@@ -6,7 +6,7 @@ Authors: Yannik Ole Schiffner
 module
 
 public import MathEconLib.ForMathlib.Combinatorics.BottomComponent
-public import MathEconLib.Probability.ExitRatio
+public import MathEconLib.Probability.ProductLoss
 public import MathEconLib.GameTheory.Stochastic.Index.Projection
 public import MathEconLib.GameTheory.Stochastic.Occupation.Implementation
 
@@ -142,18 +142,14 @@ theorem esc_pos (s : S) (z : Joint A s) :
   exact lt_of_lt_of_le (by simpa [outside,hn] using ht) h
 
 /-- Array of the marginal action probabilities. -/
-def raw {s : S} (x : Mix A s) : ExitRatio.Marginals (A s) := fun i => (x i).mass
+def raw {s : S} (x : Mix A s) : RareGroups.Marginals (A s) := fun i => (x i).mass
 
 omit [Fintype S] [Fintype I] [DecidableEq I] in
-theorem raw_cont {s : S} : Continuous (raw (A := A) (s := s)) :=
-  continuous_pi fun i => continuous_pi fun d => (continuous_mass d).comp (continuous_apply i)
-
-omit [Fintype S] [Fintype I] [DecidableEq I] in
-theorem raw_box {s : S} (x : Mix A s) : ExitRatio.InBox (raw x) :=
+theorem raw_box {s : S} (x : Mix A s) : RareGroups.InBox (raw x) :=
   fun i a => ⟨(x i).pos a,mass_le_one _ _⟩
 
 theorem hazard_prob (s : S) (x : Mix A s) :
-    hazard G C x = ExitRatio.prob (Esc G C s) (raw x) :=
+    hazard G C x = RareGroups.prob (Esc G C s) (raw x) :=
   transition_mean _ _
 
 end MathEconLib.GameTheory.Stochastic.Game.Top

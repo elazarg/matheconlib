@@ -20,9 +20,27 @@ outside the limiting supports. This supplies the group comparison with
 positive limiting coefficients even if the exit probability vanishes. -/
 noncomputable section
 namespace MathEconLib.Probability.RareGroups
-open Filter Finset Topology ExitRatio
+open Filter Finset Topology
 open scoped Classical
 variable {I : Type} [Fintype I] [DecidableEq I] {A : I → Type} [∀ i, Fintype (A i)]
+
+/-- One array of weights for each coordinate. -/
+abbrev Marginals (A : I → Type) := ∀ i, A i → ℝ
+/-- Simultaneous choice of one value for every coordinate. -/
+abbrev Corner (A : I → Type) := ∀ i, A i
+
+/-- All entries of the marginal arrays lie in the unit interval. -/
+def InBox (y : Marginals A) : Prop := ∀ i a, 0 ≤ y i a ∧ y i a ≤ 1
+
+/-- Product weight of a joint outcome. -/
+def mass (y : Marginals A) (q : Corner A) : ℝ := ∏ i, y i (q i)
+
+/-- Sum of values weighted by the product masses. -/
+def prob (f : Corner A → ℝ) (y : Marginals A) : ℝ := ∑ q, mass y q * f q
+
+theorem prob_nonneg {g : Corner A → ℝ} (hg : ∀ q, 0 ≤ g q) {y : Marginals A} (hy : InBox y) :
+    0 ≤ prob g y :=
+  sum_nonneg fun d _ => mul_nonneg (prod_nonneg fun i _ => (hy i (d i)).1) (hg d)
 
 /-- Coordinates of the outcome with zero reference mass. -/
 def changes (x : Marginals A) (q : Corner A) : Finset (Σ i, A i) :=

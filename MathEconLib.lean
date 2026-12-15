@@ -276,7 +276,6 @@ public import MathEconLib.Preferences.Representation.Basic
 public import MathEconLib.Preferences.Representation.Finite
 public import MathEconLib.Probability.Correction
 public import MathEconLib.Probability.Detection
-public import MathEconLib.Probability.ExitRatio
 public import MathEconLib.Probability.FinDist.AffineObservation
 public import MathEconLib.Probability.FinDist.Basic
 public import MathEconLib.Probability.FinDist.ConditionalExpect

@@ -255,11 +255,6 @@ theorem outside_antitone (h : B ⊆ C) : outside C ≤ outside B := by
 theorem adm_parent (h : B ⊆ C) (hx : G.Admits m α η B x) : G.Admits m α η C x :=
   ⟨hx.1.mono h,hx.2⟩
 
-theorem neutral_stay (bot : FiniteGraph.BottomIn (G.Edge m α κ C) C B)
-    (lt : η < κ) (hs : s ∈ B) (hx : G.Admits m α η C x) : G.Stays B x :=
-  fun t ht => bot.2.2.1 s hs t
-    ⟨bot.2.1 hs,x,⟨hx.1,fun i d => (hx.2 i d).trans (add_le_add_right lt.le _)⟩,ht⟩
-
 theorem Ready.neutral (h : L.Ready G m η α C g)
     (bot : FiniteGraph.BottomIn (G.Edge m α κ C) C B) (lt : η < κ) : L.Ready G m η α B g := by
   refine ⟨⟨?_,?_,?_,h.floor,h.limits⟩,h.sup,h.valid.neutral bot lt,
@@ -285,16 +280,10 @@ theorem neutral_chance (bot : FiniteGraph.BottomIn (G.Edge m α κ C) C B) (lt :
   obtain ⟨z,_⟩ := (joint x).some_mass
   let a := Function.update z k d
   have he : a k = d := Function.update_self _ _ _
-  have stay (K : Finset I) (hK : K ⊂ ({k} : Finset I)) : G.Stays B (force x a K) := by
-    have hc := card_lt_card hK
-    rw [card_singleton] at hc
-    have eq := card_eq_zero.mp (Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hc))
-    rw [eq,show force x a ∅ = x by funext j; simp [force]]
-    exact hx.1
-  obtain ⟨M,hM,bd⟩ := bottom_ratio bot lt
-  have h := bd _ hs x (adm_parent bot.2.1 hx) a {k} stay
+  obtain ⟨M,hM,bd⟩ := bottom_share bot lt
+  have h := bd _ hs x hx a {k} (hx.1.proper_singleton a k)
   rw [← chance_forced,← chance_forced,he] at h
-  exact pos_of_mul_pos_right (hp.trans_le h) hM.le
+  exact (mul_pos hM hp).trans_le h
 
 /-- Conditions for introducing another constraint continuously. -/
 structure Link (L : Scheme I S) (G : Game A) (m : S → I → ℝ)

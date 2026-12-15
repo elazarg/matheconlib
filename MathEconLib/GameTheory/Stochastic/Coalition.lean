@@ -121,6 +121,14 @@ end
 variable {G : Game A} {C : Finset S} {x : Mix A s} {a : Joint A s}
     {H : Finset I} {q : ℝ} {ρ : Law S}
 
+theorem Stays.force_empty (h : G.Stays C x) (a : Joint A s) : G.Stays C (force x a ∅) := by
+  have eq : force x a ∅ = x := by funext j; simp [force]
+  exact eq.symm ▸ h
+
+theorem Stays.proper_singleton (h : G.Stays C x) (a : Joint A s) (k : I) :
+    ∀ K, K ⊂ ({k} : Finset I) → G.Stays C (force x a K) :=
+  fun _ hK => (eq_empty_of_ssubset_singleton hK).symm ▸ h.force_empty a
+
 /-- A fixed conditional distribution of the first departing transitions. -/
 structure MinimalExit (G : Game A) (C : Finset S) (x : Mix A s)
     (a : Joint A s) (H : Finset I) (q : ℝ) (ρ : Law S) : Prop where

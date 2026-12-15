@@ -54,21 +54,6 @@ theorem chance_zero (hx : G.Stays C x) (i : I) (d : A s i) (hd : 0 < (x i).mass 
   simp only [kernel, hn, ↓reduceIte] at he
   exact ht.ne' he
 
-theorem compact_admits (m : S → I → ℝ) (s : S) :
-    IsCompact {x : Mix A s | G.Admits m w η C x} := by
-  apply IsClosed.isCompact
-  have hc : Continuous (fun x : Mix A s => hazard G C x) := by
-    simp only [hazard, transition_mean]
-    exact continuous_joint_mean _
-  have eq : {x : Mix A s | G.Admits m w η C x} =
-      {x | hazard G C x = 0} ∩ ⋂ i, ⋂ d, {x | G.ordinary s m x i d ≤ w i + η} := by
-    ext x
-    simp only [Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred, Admits]
-    exact and_congr ⟨hazard_zero, fun h => hazard_closed h.le⟩ Iff.rfl
-  rw [eq]
-  exact (isClosed_eq hc continuous_const).inter (isClosed_iInter fun i =>
-    isClosed_iInter fun d => isClosed_le (continuous_play_mean _ _ _) continuous_const)
-
 theorem zero_off {f : S → ℝ} (hf : ∀ t ∈ C, f t = 0) (hx : G.Stays C x) :
     (transition G x).mean f = 0 :=
   (Law.congr_support _ (g := fun _ => 0) (fun t ht => hf t (hx t ht))).trans (Law.const _ 0)
@@ -125,81 +110,15 @@ theorem chance_le (h : G.MinimalExit C x a J q ρ) (hc : C ⊆ B) (i : I)
   exact hazard_nonneg _
 end
 
-/-! A contraction to a bottom class preserves a definite fraction
-of the escape probability under every minimal change of actions. -/
-section
-variable {m : S → I → ℝ} {κ : ℝ}
-
-theorem stay_rectangle (hB : FiniteGraph.BottomIn (G.Edge m w κ C) C B) (hη : η < κ)
-    (hs : s ∈ B) (hx : G.Admits m w η C x) :
-    ExitRatio.Rectangle (Esc G B s) (Esc G C s) (raw x) := by
-  intro z hz
-  obtain ⟨t,ht,hn⟩ := (esc_pos _ _).mp hz
-  by_contra! h
-  have stay (n : ℕ) : G.Stays C (tremble x z univ n) := by
-    apply hazard_closed
-    rw [hazard,transition_mean]
-    refine (Law.mono_support _ (g := fun _ => 0) ?_).trans (Law.const _ 0).le
-    intro d hd
-    by_contra! hp
-    obtain ⟨i,hi,hl⟩ := h d hp
-    exact (tremble_support _ _ _ _ i _ (action_of_pos hd i)).elim
-      (fun p => p.not_ge hl) (fun u => hi u.2)
-  have lim : ∀ᶠ n in atTop, ∀ i d, G.ordinary s m (tremble x z univ n) i d ≤ w i + κ := by
-    refine eventually_all.mpr fun i => eventually_all.mpr fun d => ?_
-    have hlim := ((continuous_play_mean i
-      (fun a : Joint A s => (G.move s a).mean (fun v => m v i)) d).tendsto x).comp
-      (tremble_limit x z univ)
-    exact hlim.eventually (ge_mem_nhds ((hx.2 i d).trans_lt (by linarith)))
-  obtain ⟨n,hbound⟩ := lim.exists
-  have hp : 0 < (joint (tremble x z univ n)).mass z := by
-    rw [joint_mass]
-    refine prod_pos fun i _ => ?_
-    simpa only [tremble,mem_univ,↓reduceIte] using blend_pos (x i) (z i) n
-  exact hn (hB.2.2.1 s hs t ⟨hB.2.1 hs,_,⟨stay n,hbound⟩,reachable hp ht⟩)
-
-/-- The class in the admissibility condition is the parent. Thus the
-bound also applies at a simultaneous birth, including unprocessed states. -/
-theorem bottom_ratio (hB : FiniteGraph.BottomIn (G.Edge m w κ C) C B) (hη : η < κ) :
-    ∃ k : ℝ, 0 < k ∧ ∀ s ∈ B, ∀ x : Mix A s, G.Admits m w η C x →
-      ∀ a J, (∀ K, K ⊂ J → G.Stays B (force x a K)) →
-      hazard G B (force x a J) ≤ k * hazard G C (force x a J) := by
-  have per (s : S) : ∃ k : ℝ, 0 ≤ k ∧
-      (s ∈ B → ∀ x : Mix A s, G.Admits m w η C x →
-        ∀ᶠ y in 𝓝 x, hazard G B y ≤ k * hazard G C y) := by
-    by_cases hs : s ∈ B
-    · have h := (compact_admits (G := G) (w := w) (η := η) (C := C) m s).image raw_cont
-      obtain ⟨k,hk,h'⟩ := ExitRatio.uniform_ratio (f := Esc G B s) (g := Esc G C s)
-        h (esc_nonneg s) (by
-          rintro _ ⟨x,hx,rfl⟩
-          exact stay_rectangle hB hη hs hx)
-      refine ⟨k,hk,?_⟩
-      intro _ x hx
-      filter_upwards [(raw_cont.tendsto x).eventually (h' (raw x) ⟨x,hx,rfl⟩)] with y hy
-      rw [hazard_prob,hazard_prob]
-      exact hy (raw_box y)
-    exact ⟨0,le_rfl,fun h => (hs h).elim⟩
-  choose k hk ok using per
-  have sk := sum_nonneg (s := univ) (fun s _ => hk s)
-  refine ⟨(∑ s, k s) + 1,by positivity,?_⟩
-  intro s hs x hx a J stay
-  obtain ⟨n,hn⟩ := ((tremble_limit x a J).eventually (ok s hs x hx)).exists
-  have st : ∀ K, K ⊂ J → G.Stays C (force x a K) :=
-    fun K hK => (stay K hK).mono hB.2.1
-  rw [hazard_scale stay n, hazard_scale st n] at hn
-  exact (ExitRatio.cancel_rare (by positivity) hn).trans
-    (mul_le_mul_of_nonneg_right
-    ((single_le_sum (f := k) (fun t _ => hk t) (mem_univ s)).trans
-      (le_add_of_nonneg_right zero_le_one)) (hazard_nonneg _))
-end
-
 /-!
-A rare unilateral departure can be tested by mixing its distinguished
-action into the original product. At a limit of zero conditional hazard
-the only minimal groups passing this test have at least two members.
+One test gives both the initial joint loss and the comparison of two exit
+probabilities. The latter uses minus the exterior indicator as the reward.
+The set T specifies which unilateral departures must have small probability.
+Taking T to be the whole space imposes no restriction.
 -/
 section
 open RareGroups
+variable {T : Finset S}
 
 omit [Fintype I] [DecidableEq I] [∀ s i, Fintype (A s i)] in
 theorem inactive (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
@@ -209,12 +128,12 @@ theorem inactive (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
   exact hf t (by_contra fun hn => h.not_gt ((esc_pos _ _).mpr ⟨t,ht,hn⟩))
 
 /-- Product distribution model for isolating departures. -/
-def detector (G : Game A) (C : Finset S) (s : S) (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0) :
+def detector (G : Game A) (C T : Finset S) (s : S) (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0) :
     Isolation.Model (A s) (Mix A s) where
   x := raw
   g := Esc G C s
   F _ a := (G.move s a).mean f
-  gap x v := chance G C x v.1 v.2
+  gap x v := chance G T x v.1 v.2
   box := raw_box
   pos := esc_nonneg _
   inactive _ := inactive f hf
@@ -227,37 +146,33 @@ def JointLoss (G : Game A) (C : Finset S) (s : S) (f : S → ℝ) (x : Mix A s) 
   ∀ a J q π, G.MinimalExit C x a J q π → (∀ i, J ≠ {i}) → π.mean f < 0
 
 theorem detect (hx : G.Stays C x) (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
-    (h : JointLoss G C s f x) : (detector G C s f hf).Tested x := by
+    (h : ∀ a J q π, G.MinimalExit C x a J q π →
+      (∀ i ∈ J, chance G T x i (a i) ≤ 0) → π.mean f < 0) : (detector G C T s f hf).Tested x := by
   classical
   intro L hL hm hg
   obtain ⟨z,hz,rfl⟩ := mem_image.mp hL
   obtain ⟨r,π,ex⟩ := minimal_coalition (hazard_zero hx) (mem_filter.mp hz).2 hm
-  have large (i : I) (he : team x z = {i}) : False := by
-    have hi : i ∈ team x z := he.symm ▸ mem_singleton_self i
-    have low : chance G C x i (z i) ≤ 0 :=
-      hg ⟨i,z i⟩ ((mem_changed _ _ i _).mpr ⟨hi,rfl⟩)
-    rw [chance_forced, ← he, hazard_eq ex.exit] at low
-    exact ex.positive.not_ge low
   change coeff (raw x) (Esc G C s) (raw x) (fun a => (G.move s a).mean f)
     (changes (raw x) z) < 0
   rw [minimal_coeff hm _ (inactive f hf), ← transition_mean, expect_zero ex.exit hf]
-  exact mul_neg_of_pos_of_neg ex.positive (h _ _ _ _ ex large)
+  exact mul_neg_of_pos_of_neg ex.positive (h _ _ _ _ ex fun i hi =>
+    hg ⟨i,z i⟩ ((mem_changed _ _ i _).mpr ⟨hi,rfl⟩))
 
 theorem low_probe (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
-    (h : (detector G C s f hf).Local x b) (hb : 0 < b)
-    (hx : G.Stays C x) (stay : ∀ K, K ⊂ J → G.Stays C (force x a K))
-    (small : ∀ i ∈ J, chance G C x i (a i) < b) :
+    (h : (detector G C T s f hf).Local x b) (hb : 0 < b)
+    (hx : G.Stays T x) (stay : ∀ K, K ⊂ J → G.Stays C (force x a K))
+    (small : ∀ i ∈ J, chance G T x i (a i) < b) :
     (transition G (force x a J)).mean f ≤ -b * hazard G C (force x a J) := by
   have tl := tremble_limit x a J
-  have near : ∀ᶠ n in atTop, (detector G C s f hf).Near (tremble x a J n) b := by
+  have near : ∀ᶠ n in atTop, (detector G C T s f hf).Near (tremble x a J n) b := by
     refine eventually_all.mpr ?_
     rintro ⟨i,d⟩
     by_cases ha : 0 < (x i).mass d ∨ (i ∈ J ∧ d = a i)
-    · have hlt : chance G C x i d < b := by
+    · have hlt : chance G T x i d < b := by
         rcases ha with hp | ⟨hi,rfl⟩
         · rwa [chance_zero hx _ _ hp]
         exact small i hi
-      have lim := ((chance_cont (G := G) (C := C) i d).tendsto x).comp tl
+      have lim := ((chance_cont (G := G) (C := T) i d).tendsto x).comp tl
       exact (lim.eventually (ge_mem_nhds hlt)).mono fun _ hn _ => hn
     exact Eventually.of_forall fun n hn =>
       (ha (tremble_support x a J n i d
@@ -270,17 +185,19 @@ theorem low_probe (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
   rw [force_scale stay n f hf, hazard_scale stay n, mul_left_comm (-b)] at le
   exact le_of_mul_le_mul_left le (by positivity)
 
-theorem uniform_probe (m : S → I → ℝ) (w : I → ℝ) (η : ℝ)
+theorem uniform_probe (sub : C ⊆ T) (m : S → I → ℝ) (w : I → ℝ) (η : ℝ)
     (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
-    (test : ∀ s ∈ C, ∀ x : Mix A s, G.Admits m w η C x → JointLoss G C s f x) :
+    (test : ∀ s ∈ C, ∀ x : Mix A s, G.Admits m w η C x →
+      ∀ a J q π, G.MinimalExit C x a J q π →
+        (∀ i ∈ J, chance G T x i (a i) ≤ 0) → π.mean f < 0) :
     ∃ b : ℝ, 0 < b ∧ ∀ s ∈ C, ∀ x : Mix A s, G.Admits m w η C x →
       ∀ a J, (∀ K, K ⊂ J → G.Stays C (force x a K)) →
-      (∀ i ∈ J, chance G C x i (a i) < b) →
+      (∀ i ∈ J, chance G T x i (a i) < b) →
       (transition G (force x a J)).mean f ≤ -b * hazard G C (force x a J) := by
   have per (s : S) : ∃ b : ℝ, 0 < b ∧
-      (s ∈ C → ∀ x : Mix A s, G.Admits m w η C x → (detector G C s f hf).Local x b) := by
+      (s ∈ C → ∀ x : Mix A s, G.Admits m w η C x → (detector G C T s f hf).Local x b) := by
     by_cases hs : s ∈ C
-    · obtain ⟨b,hb,h⟩ := (detector G C s f hf).neighborhood (compact_admits m s)
+    · obtain ⟨b,hb,h⟩ := (detector G C T s f hf).neighborhood (compact_admits m s)
         (fun x hx => detect hx.1 f hf (test _ hs x hx))
       exact ⟨b,hb,fun _ => h⟩
     exact ⟨1,one_pos,fun h => (hs h).elim⟩
@@ -290,7 +207,41 @@ theorem uniform_probe (m : S → I → ℝ) (w : I → ℝ) (η : ℝ)
       mem_nhdsWithin_of_mem_nhds (ge_mem_nhds (pd s)))
   obtain ⟨b,hb,lb⟩ := h.exists
   exact ⟨b,hb,fun s hs x hx a J =>
-    low_probe f hf ((detector G C s f hf).shrink (lb s) (locald s hs x hx)) hb hx.1⟩
+    low_probe f hf ((detector G C T s f hf).shrink (lb s) (locald s hs x hx)) hb (hx.1.mono sub)⟩
+
+/-- A strict loss outside C and zero inside gives a uniform loss per exit
+from B. Use the whole space as T to include unilateral departures. -/
+theorem bottom_loss {m : S → I → ℝ} {κ : ℝ}
+    (hB : FiniteGraph.BottomIn (G.Edge m w κ C) C B) (hη : η < κ)
+    (f : S → ℝ) (zero : ∀ t ∈ C, f t = 0) (low : ∀ t ∉ C, f t < 0) :
+    ∃ d : ℝ, 0 < d ∧ ∀ s ∈ B, ∀ x : Mix A s, G.Admits m w η B x →
+      ∀ a J, (∀ K, K ⊂ J → G.Stays B (force x a K)) →
+      (transition G (force x a J)).mean f ≤ -d * hazard G B (force x a J) := by
+  obtain ⟨d, hd, bound⟩ := uniform_probe (G := G) (subset_univ B) m w η f
+      (fun t ht => zero t (hB.2.1 ht)) (by
+    intro s hs x hx a J q π ex _
+    obtain ⟨t,pt,nt⟩ := ex.escapes hB hη hs ⟨hx.1.mono hB.2.1,hx.2⟩
+    by_contra! he
+    have nonpos (v) (_ : 0 < π.mass v) : f v ≤ 0 := by
+      by_cases h : v ∈ C
+      · exact (zero v h).le
+      exact (low v h).le
+    exact (low t nt).ne (π.at_ceiling he nonpos t pt))
+  exact ⟨d, hd, fun s hs x hx a J stay => bound s hs x hx a J stay fun i _ => by
+    rw [chance_forced, hazard_zero (fun t _ => mem_univ t)]
+    exact hd⟩
+
+/-- The loss for the negative exterior indicator is exactly the probability
+of leaving the parent. No division by a vanishing probability is required. -/
+theorem bottom_share {m : S → I → ℝ} {κ : ℝ}
+    (hB : FiniteGraph.BottomIn (G.Edge m w κ C) C B) (hη : η < κ) :
+    ∃ d : ℝ, 0 < d ∧ ∀ s ∈ B, ∀ x : Mix A s, G.Admits m w η B x →
+      ∀ a J, (∀ K, K ⊂ J → G.Stays B (force x a K)) →
+      d * hazard G B (force x a J) ≤ hazard G C (force x a J) := by
+  obtain ⟨d, hd, bound⟩ := bottom_loss hB hη (fun t => -outside C t)
+    (by intro t ht; simp [outside, ht]) (by intro t ht; simp [outside, ht])
+  exact ⟨d, hd, fun s hs x hx a J stay => by
+    simpa [Law.mean, hazard, mul_neg, sum_neg_distrib, neg_mul] using bound s hs x hx a J stay⟩
 end
 
 /-!
@@ -380,17 +331,17 @@ theorem Valid.weaken (h : T.Valid G m η w C) (le : α ≤ w) :
 theorem Valid.neutral (h : T.Valid G m η w C)
     (hB : FiniteGraph.BottomIn (G.Edge m w κ C) C B) (hη : η < κ) :
     T.Valid G m η w B := by
-  obtain ⟨k,hk,hk'⟩ := bottom_ratio hB hη
+  obtain ⟨k,hk,hk'⟩ := bottom_share hB hη
   obtain ⟨b,hb,low⟩ := h
-  refine ⟨b/k, div_pos hb hk, ?_⟩
+  refine ⟨b*k, mul_pos hb hk, ?_⟩
   filter_upwards [low] with r hr
   intro s hs x hx z J stay small f hf
   have ha : G.Admits m w η C x := ⟨hx.1.mono hB.2.1,hx.2⟩
   refine (hr s (hB.2.1 hs) x ha z J (fun K hK => (stay K hK).mono hB.2.1)
     small f hf).trans ?_
-  have step := mul_le_mul_of_nonneg_left (hk' s hs x ha z J stay)
-    (show 0 ≤ b/k * (r^2)^T.depth by positivity)
-  rw [← mul_assoc, mul_right_comm (b/k) _ k, div_mul_cancel₀ _ hk.ne'] at step
+  have step := mul_le_mul_of_nonneg_left (hk' s hs x hx z J stay)
+    (show 0 ≤ b * (r^2)^T.depth by positivity)
+  rw [← mul_assoc, mul_right_comm b _ k] at step
   simpa only [neg_mul, neg_le_neg_iff] using step
 
 /-- Account at the beginning of the construction. -/
@@ -456,7 +407,13 @@ theorem start (hμ : ∀ i, 0 ≤ μ i) (hd : ∀ i ∈ L, ∀ t ∈ C, d i t = 
   let T := initial C L μ d
   have hz (t : S) (ht : t ∈ C) : ∑ i ∈ L, μ i * d i t = 0 :=
     sum_eq_zero fun i hi => by rw [hd i hi t ht,mul_zero]
-  obtain ⟨b,hb,h⟩ := uniform_probe m w η _ hz test
+  obtain ⟨b,hb,h⟩ := uniform_probe (G := G) (Subset.refl C) m w η _ hz (by
+    intro s hs x hx a J q π ex small
+    refine test s hs x hx a J q π ex fun i he => ?_
+    subst J
+    have bad := small i (mem_singleton_self _)
+    rw [chance_forced, hazard_eq ex.exit] at bad
+    exact ex.positive.not_ge bad)
   have hc : Continuous (fun r : ℝ => (L.card:ℝ)*r^2*M) := by fun_prop
   have lim : Tendsto (fun r : ℝ => (L.card:ℝ)*r^2*M) (𝓝[>] 0) (𝓝 0) := by
     simpa only [zero_pow (by decide : 2 ≠ 0),mul_zero,zero_mul] using

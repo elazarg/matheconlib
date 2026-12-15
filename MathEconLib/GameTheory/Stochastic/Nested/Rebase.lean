@@ -547,27 +547,6 @@ theorem Present.contact (h : P.Present D η V b U α C v g)
   obtain ⟨s,hs⟩ := h.ne
   exact ((h.region land tu).at_label (h.above i) (h.facing i hi _ hs).box.2).contact
 
-omit [∀ s i, Nonempty (A s i)] in
-/-- There are only finitely many bottom classes. Choose one that occurs for
-arbitrarily small positive slack. Its routes may depend on the slack. -/
-private theorem bottom_routes (G : Game A) (m : S → I → ℝ) (α : I → ℝ)
-    (η : ℝ) (ne : C.Nonempty) :
-    ∃ B, (∀ ρ, 0 < ρ → G.Communicates m (fun i => α i + η) ρ B) ∧
-      ∃ κ, η < κ ∧ FiniteGraph.BottomIn (G.Edge m α κ C) C B := by
-  have ev : ∀ᶠ κ : ℝ in 𝓝[>] η, ∃ B, FiniteGraph.BottomIn (G.Edge m α κ C) C B :=
-    Eventually.of_forall fun κ => FiniteGraph.exists_bottomIn (G.Edge m α κ C)
-      (fun s t he => by obtain ⟨_,x,hx,hp⟩ := he; exact hx.1 t hp) ne
-  obtain ⟨B,hB⟩ := frequently_exists.mp ev.frequently
-  obtain ⟨κ,bot,hκ⟩ := (hB.and_eventually self_mem_nhdsWithin).exists
-  refine ⟨B,?_,κ,hκ,bot⟩
-  intro ρ hp
-  have small : ∀ᶠ r in 𝓝[>] η, r < η + ρ :=
-    mem_nhdsWithin_of_mem_nhds (gt_mem_nhds (by linarith))
-  obtain ⟨r,hr,lt⟩ := (hB.and_eventually small).exists
-  exact (communicates_bottom hr).raise fun i => by
-    rw [add_assoc]
-    exact add_le_add_right lt.le _
-
 theorem Present.top (h : P.Present D η V b U α C v g)
     (full : P.plan.Covered D.m η α C)
     (box : ∀ s ∈ C, U s = D.box η s) (one : ∀ s ∈ C, v s = 1) : False := by

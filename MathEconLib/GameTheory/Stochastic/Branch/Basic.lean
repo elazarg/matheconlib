@@ -361,15 +361,6 @@ variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {s t : S} {C : Finset S} {η c b : ℝ} {D : G.Data}
     {x α : I → ℝ} {V : S → (I → ℝ) → ℝ} {L : Set (I → ℝ)}
 
-theorem Communicates.raise {m : S → I → ℝ} {r r' : ℝ}
-    (h : G.Communicates m α r C) (hα : ∀ i, α i + r ≤ x i + r') :
-    G.Communicates m x r' C := by
-  intro s hs t ht
-  have he : Relation.ReflTransGen (G.Edge m α r C) s t := h s hs t ht
-  refine Relation.ReflTransGen.mono ?_ s t he
-  rintro a v ⟨ha,y,hy,hv⟩
-  exact ⟨ha,y,⟨hy.1,fun i d => (hy.2 i d).trans (hα i)⟩,hv⟩
-
 namespace Region
 variable (R : Region D η c V C α)
 include R
@@ -639,21 +630,6 @@ theorem WeakComm.region_of_common (h : G.WeakComm D.m α η C)
   refine h.region P hu (fun t ht => ?_)
   rw [Data.box_eq]
   exact hm.bounds ((part_subset (hc t ht)).trans inter_subset_left)
-
-/-- A bottom class of a graph communicates for its own smaller
-internal-state requirement. -/
-theorem communicates_bottom (h : FiniteGraph.BottomIn (G.Edge m α κ C) C B) :
-    G.Communicates m α κ B := by
-  intro s hs t ht
-  have step {v : S} (p : Relation.ReflTransGen (G.Edge m α κ C) s v) :
-      v ∈ B ∧ Relation.ReflTransGen (G.Edge m α κ B) s v := by
-    induction p with
-    | refl => exact ⟨hs,.refl⟩
-    | @tail a v _ he ih =>
-      obtain ⟨ha,y,hy,hv⟩ := he
-      have inside : G.Stays B y := fun z hz => h.2.2.1 a ih.1 z ⟨ha,y,hy,hz⟩
-      exact ⟨inside v hv,ih.2.tail ⟨ih.1,y,⟨inside,hy.2⟩,hv⟩⟩
-  exact (step (h.2.2.2 s hs t ht)).2
 
 theorem strongComm_or_cut (G : Game A) (m : S → I → ℝ) (α : I → ℝ) (hη : 0 < η)
     (hc : C.Nonempty) :
