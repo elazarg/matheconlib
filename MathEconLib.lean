@@ -123,6 +123,17 @@ public import MathEconLib.ForMathlib.Topology.Order.ContinuousInduction
 public import MathEconLib.ForMathlib.Topology.UniformWitness
 public import MathEconLib.GameTheory.Equilibrium.Choice
 public import MathEconLib.GameTheory.Equilibrium.Problem
+public import MathEconLib.GameTheory.Stochastic.Basic
+public import MathEconLib.GameTheory.Stochastic.Continuation
+public import MathEconLib.GameTheory.Stochastic.Discounted.Basic
+public import MathEconLib.GameTheory.Stochastic.Discounted.Uniform
+public import MathEconLib.GameTheory.Stochastic.Discounted.Variation
+public import MathEconLib.GameTheory.Stochastic.Index.Basic
+public import MathEconLib.GameTheory.Stochastic.Index.Projection
+public import MathEconLib.GameTheory.Stochastic.Occupation.Basic
+public import MathEconLib.GameTheory.Stochastic.Potential
+public import MathEconLib.GameTheory.Stochastic.Promises
+public import MathEconLib.GameTheory.Stochastic.UniformPayoff
 public import MathEconLib.GameTheory.Strategic.Basic
 public import MathEconLib.GameTheory.Strategic.Bayesian.Finite
 public import MathEconLib.GameTheory.Strategic.Bayesian.FiniteMeasurable
