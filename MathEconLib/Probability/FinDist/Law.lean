@@ -295,51 +295,76 @@ theorem tilt_product (x y : ∀ i, Law (A i)) {V B : ℝ}
   have hz : z univ = y := by funext i; simp [z]
   simpa only [hz,card_univ] using bound univ
 
-/-- Mix two families of marginals on the specified coordinates. -/
-def hybrid (q : unitInterval) (x y : ∀ i, Law (A i)) (H : Finset I) : ∀ i, Law (A i) :=
-  fun i => if i ∈ H then FinDist.mixture q (y i) (x i) else x i
+/-- Continuity of an expectation when both the marginals and the integrand vary. -/
+theorem cont_product_mean {x : P → ∀ i, Law (A i)} (hx : Continuous x)
+    {f : P → (∀ i, A i) → ℝ} (hf : Continuous f) :
+    Continuous (fun t => Law.mean (FinDist.productD (x t)) (f t)) := by
+  refine continuous_finsetSum _ fun a _ => Continuous.mul ?_ ((continuous_apply a).comp hf)
+  exact continuous_finsetProd _ fun i _ =>
+    (continuous_mass (a i)).comp ((continuous_apply i).comp hx)
 
-omit [Fintype I] in
-theorem hybrid_cont (f : (∀ i, Law (A i)) → ∀ i, Law (A i)) (hf : Continuous f)
-    (H : Finset I) :
-    Continuous (fun z : unitInterval × (∀ i, Law (A i)) => hybrid z.1 (f z.2) z.2 H) := by
-  refine continuous_pi fun i => ?_
-  by_cases hi : i ∈ H
-  · have ind : IsInducing (Law.mass (T := A i)) := ⟨rfl⟩
-    refine ind.continuous_iff.mpr (continuous_pi fun d => ?_)
-    simp only [Function.comp_apply, hybrid, hi, ↓reduceIte, Law.mass, FinDist.mixture, FinDist.pmf]
-    have hq := continuous_subtype_val.comp
-      (continuous_fst (X := unitInterval) (Y := ∀ i, Law (A i)))
-    exact (hq.mul ((continuous_mass d).comp ((continuous_apply i).comp continuous_snd))).add
-      ((continuous_const.sub hq).mul ((continuous_mass d).comp
-        ((continuous_apply i).comp (hf.comp continuous_snd))))
-  simp only [hybrid,hi,↓reduceIte]
-  exact (continuous_apply i).comp (hf.comp continuous_snd)
-
-omit [Fintype I] in
-theorem hybrid_zero (x y : ∀ i, Law (A i)) (H : Finset I) : hybrid 0 x y H = x := by
-  funext i
-  apply mass_injective
-  funext d
-  by_cases hi : i ∈ H <;> simp [hybrid, hi, Law.mass, FinDist.mixture, FinDist.pmf]
-  rfl
-
-/-- Adding one coordinate to a mixture interpolates between the previous
-expectation and the expectation after fully replacing its marginal. -/
-theorem hybrid_step (q : unitInterval) (x y : ∀ i, Law (A i)) (H : Finset I) (j : I)
-    (hj : j ∉ H) (f : (∀ i, A i) → ℝ) :
-    Law.mean (FinDist.productD (hybrid q x y (insert j H))) f =
-      (1-q.val) * Law.mean (FinDist.productD (hybrid q x y H)) f +
-        q.val * (y j).mean (fun d =>
-          Law.mean (FinDist.productD (Function.update (hybrid q x y H) j (pointMass d))) f) := by
-  have same (i : I) (hi : i ≠ j) : hybrid q x y (insert j H) i = hybrid q x y H i := by
-    simp [hybrid,hi]
-  rw [mean_productD_replace j same, mean_productD_replace j
-    (x := hybrid q x y H) (y := hybrid q x y H) (fun _ _ => rfl)]
-  rw [show hybrid q x y (insert j H) j = FinDist.mixture q (y j) (x j) by simp [hybrid],
-    show hybrid q x y H j = x j by simp [hybrid,hj], Law.mean_eq_expect,
-    FinDist.expect_mixture, add_comm]
-  rfl
+/-- Continuous descent along a finite list of one-coordinate replacements.
+If the sweep does not strictly decrease the expectation, it fixes the input
+and none of the proposed replacements would decrease the expectation there. -/
+theorem exists_product_descent {x : P → ∀ i, Law (A i)} (hx : Continuous x)
+    {f : P → (∀ i, A i) → ℝ} (hf : Continuous f)
+    (k : I) (H : Finset (Σ i, A i)) (hk : ∀ a ∈ H, a.1 ≠ k) :
+    ∃ y : P → ∀ i, Law (A i), Continuous y ∧ (∀ t, y t k = x t k) ∧ ∀ t,
+      Law.mean (FinDist.productD (y t)) (f t) < Law.mean (FinDist.productD (x t)) (f t) ∨
+        y t = x t ∧ ∀ a ∈ H, Law.mean (FinDist.productD (x t)) (f t) ≤
+          Law.mean (FinDist.productD (Function.update (x t) a.1 (pointMass a.2))) (f t) := by
+  classical
+  induction H using Finset.induction_on with
+  | empty => exact ⟨x, hx, fun _ => rfl, fun _ => Or.inr ⟨rfl, by simp⟩⟩
+  | @insert a H _ ih =>
+    obtain ⟨y, hy, fixed, step⟩ := ih fun v hv => hk v (mem_insert_of_mem hv)
+    let u t := Law.mean (FinDist.productD (y t)) (f t)
+    let v t := Law.mean (FinDist.productD (Function.update (y t) a.1 (pointMass a.2))) (f t)
+    let q (t : P) := min 1 (max 0 (u t - v t))
+    have cq : Continuous q := continuous_const.min (continuous_const.max
+      ((cont_product_mean hy hf).sub (cont_product_mean (hy.update a.1 continuous_const) hf)))
+    let r (t : P) : unitInterval :=
+      ⟨q t, le_min zero_le_one (le_max_left _ _), min_le_left _ _⟩
+    let mix t := FinDist.mixture (r t) (pointMass a.2) (y t a.1)
+    have cm : Continuous mix := by
+      have ind : IsInducing (Law.mass (T := A a.1)) := ⟨rfl⟩
+      exact ind.continuous_iff.mpr (continuous_pi fun d =>
+        (cq.mul continuous_const).add ((continuous_const.sub cq).mul
+          ((continuous_mass d).comp ((continuous_apply a.1).comp hy))))
+    let z t := Function.update (y t) a.1 (mix t)
+    refine ⟨z, hy.update a.1 cm, fun t => (Function.update_of_ne
+      (hk a (mem_insert_self _ _)).symm _ _).trans (fixed t), fun t => ?_⟩
+    by_cases h : v t < u t
+    · have dec : Law.mean (FinDist.productD (z t)) (f t) < u t := by
+        have eq : Law.mean (FinDist.productD (z t)) (f t) =
+            q t * v t + (1 - q t) * u t := by
+          rw [mean_productD_replace a.1 (x := y t) (fun _ hj => Function.update_of_ne hj _ _)]
+          unfold u
+          rw [mean_productD_replace a.1 (x := y t) (y := y t) (fun _ _ => rfl)]
+          simp only [z, Function.update_self, mix, Law.mean_eq_expect, FinDist.expect_mixture,
+            smul_eq_mul]
+          rw [← Law.mean_eq_expect, pointMass_mean]
+          rfl
+        have pos : 0 < q t := lt_min one_pos (lt_max_of_lt_right (sub_pos.mpr h))
+        linarith only [eq, mul_lt_mul_of_pos_left h pos]
+      left
+      rcases step t with h' | ⟨e,_⟩
+      · exact dec.trans h'
+      simpa only [u, e] using dec
+    have zero : q t = 0 := by simp [q, max_eq_left (sub_nonpos.mpr (le_of_not_gt h))]
+    have same : mix t = y t a.1 := by
+      apply mass_injective
+      funext d
+      simp [mix, r, FinDist.mixture, Law.mass, FinDist.pmf, zero]
+      rfl
+    have eq : z t = y t := by simp only [z, same, Function.update_eq_self]
+    rw [eq]
+    rcases step t with lt | ⟨e, ok⟩
+    · exact Or.inl lt
+    refine Or.inr ⟨e, fun b hb => ?_⟩
+    rcases mem_insert.mp hb with rfl | hb
+    · simpa only [v, u, e] using le_of_not_gt h
+    exact ok b hb
 
 end
 

@@ -30,20 +30,6 @@ open Finset Filter Topology Discounted Game.Occupation Game.Top Index
 variable {I S : Type} [Fintype I] [DecidableEq I]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] {s : S}
 
-namespace Frame
-variable (R : Frame A s)
-
-theorem feasible (best : ∀ z : Mix A s, ∃ d, 0 ≤ (play R.k z d).mean R.g)
-    (exc : ∀ d ∉ R.D, R.g (Function.update R.a R.k d) < 0) :
-    ∃ x : Mix A s, Internal R.k R.D x ∧ Protect R.a R.k x R.g 0 := by
-  by_contra hn
-  obtain ⟨_,_,δ,hδ,_,sel⟩ := R.select exc (fun _ _ => False)
-    (fun x hi hp => (hn ⟨x,hi,hp⟩).elim)
-  obtain ⟨_,_,absurd,_⟩ := sel R.g best (fun _ => by rw [sub_self,abs_zero]; exact hδ.le)
-  exact absurd
-
-end Frame
-
 variable [Fintype S] {G : Game A} {m : S → I → ℝ} {c : I → ℝ}
 
 theorem guaranteed (hm : Converges G m) {i : I} (hs : m s i = c i) (z : Mix A s) :
@@ -57,11 +43,10 @@ theorem controller_contact (hm : Converges G m) (a : Joint A s) (k : I)
     (keep : ∀ d ∈ D, reference G m c s k (Function.update a k d) = 0)
     (exc : ∀ d ∉ D, reference G m c s k (Function.update a k d) < 0) :
     ∃ x : Mix A s, Internal k D x ∧ Protect a k x (reference G m c s k) 0 := by
-  let R : Frame A s := ⟨k,a,D,reference G m c s k,by
-    intro x hi
-    rw [baseline_mean]
-    exact ((x k).congr_support fun d hd => keep d (hi d hd)).trans ((x k).const _)⟩
-  exact R.feasible (guaranteed hm hs) exc
+  obtain ⟨x,hi,_,_,prot⟩ := (select () a k D (fun _ => reference G m c s k)
+    continuous_const keep exc (fun _ _ => True)
+    (fun _ _ _ => Eventually.of_forall fun _ => trivial)).self_of_nhds (guaranteed hm hs)
+  exact ⟨x,hi,prot rfl⟩
 end
 
 /-! A player with only one available internal action at a tight
