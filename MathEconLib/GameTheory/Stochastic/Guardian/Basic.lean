@@ -566,23 +566,18 @@ def Prepared (G : Game A) (m : S → I → ℝ) (C : Finset S)
 
 theorem prepare (hm : Converges G m) (hc : ∀ t ∈ C, m t = c)
     (rows : ∀ t ∈ C, Nonempty (Row G m c C t)) :
-    ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∃ X : Table A, ∀ t ∈ C, Prepared G m C γ t (X t) := by
-  suffices hh : ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ t, ∃ x, t ∈ C → Prepared G m C γ t x by
-    exact hh.mono fun _ h => Classical.axiomOfChoice h
-  refine eventually_all.mpr fun t => ?_
-  by_cases ht : t ∈ C
-  · obtain ⟨R⟩ := rows t ht
-    obtain ⟨δ,hδ,sel⟩ := R.selection hc ht
-    have close : ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ i a,
-        |residual G γ t i a - reference G m c t i a| ≤ δ := by
-      refine eventually_all.mpr fun i => eventually_all.mpr fun a => ?_
-      simpa only [Real.dist_eq] using
-        (residual_limit hm (hc t ht) i a).eventually (Metric.closedBall_mem_nhds _ hδ)
-    filter_upwards [close, self_mem_nhdsWithin] with γ h hγ
-    obtain ⟨x,_,hg,hv⟩ := sel _ (residual_best hγ) h
-    exact ⟨_,fun _ => ⟨hg,hv⟩⟩
-  exact Eventually.of_forall fun _ => ⟨fun i => pointMass (Classical.arbitrary (A t i)),
-    fun h => (ht h).elim⟩
+    ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ t ∈ C, ∃ x, Prepared G m C γ t x := by
+  refine C.eventually_all.mpr fun t ht => ?_
+  obtain ⟨R⟩ := rows t ht
+  obtain ⟨δ,hδ,sel⟩ := R.selection hc ht
+  have close : ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ i a,
+      |residual G γ t i a - reference G m c t i a| ≤ δ := by
+    refine eventually_all.mpr fun i => eventually_all.mpr fun a => ?_
+    simpa only [Real.dist_eq] using
+      (residual_limit hm (hc t ht) i a).eventually (Metric.closedBall_mem_nhds _ hδ)
+  filter_upwards [close, self_mem_nhdsWithin] with γ h hγ
+  obtain ⟨x,_,hg,hv⟩ := sel _ (residual_best hγ) h
+  exact ⟨_,hg,hv⟩
 
 /-- Possible transition under one of the admissible rows. -/
 def Edge (G : Game A) (m : S → I → ℝ) (c : I → ℝ) (C : Finset S) (s t : S) :=

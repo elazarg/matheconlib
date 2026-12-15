@@ -337,15 +337,11 @@ theorem excludes (hs : s ∈ C)
     exact ((B.toPending.top_safe htie hstay).2 i d').trans (by
       change w i + η ≤ (w + q • (z-w)) i + 6*η
       linarith only [hnear i,B.land.small.1])
-  have drop := B.land.potential.drop _ _ _ _ feasible
-  have pp : 0 ≤ G.forecast x (fun v r => G.killed r + sq (W v r - Y)) :=
-    Law.nonneg _ fun v => Law.nonneg _ fun r =>
-      add_nonneg (by unfold killed; split <;> norm_num) (sq_pos _)
+  have drop := B.land.potential.le_forecast feasible
   have hv := hu (G.live V) (v := b) (fun r hr => by
     simp [live,B.unsolved r hr,B.level r hr])
   rw [show G.live V t z = V t z by simp [live,B.unsolved t (B.sub ht)]] at hv
-  exact hgap.not_ge ((le_add_of_nonneg_right
-    (mul_nonneg B.land.potential.positive.le pp)).trans (drop.trans_eq hv))
+  exact hgap.not_ge (drop.trans_eq hv)
 end
 
 end MathEconLib.GameTheory.Stochastic.Game.Block

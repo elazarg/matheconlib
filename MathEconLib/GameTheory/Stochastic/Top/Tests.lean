@@ -7,6 +7,7 @@ module
 
 public import MathEconLib.GameTheory.Stochastic.Coalition
 public import MathEconLib.GameTheory.Stochastic.Index.Basic
+public import MathEconLib.GameTheory.Stochastic.Top.Perturbation
 public import MathEconLib.Probability.Isolation
 
 /-!
@@ -202,12 +203,11 @@ theorem uniform_test (hn : T.Negative) :
   rw [← T.identity' s hs,hazard_prob]
   exact hy (T.model_near s hs n)
 
-theorem family (hm : Converges G m) (hn : T.Negative) (hb : ∀ i, |c i| ≤ G.B) :
+theorem family (hm : Converges G m) (hn : T.Negative) :
     ∃ F : Family G m c C, F.g = T.g ∧ F.Z = T.Z := by
   obtain ⟨a,ha,ok⟩ := T.uniform_test hn
   refine ⟨{
     common := T.common
-    bounded := hb
     g := T.g
     Z := T.Z
     safe := T.safe hm
@@ -228,107 +228,6 @@ theorem family (hm : Converges G m) (hn : T.Negative) (hb : ∀ i, |c i| ≤ G.B
   },rfl,rfl⟩
 
 end Tests
-end
-
-/-! The correction inequalities are averaged with the occupation used
-to choose the rates. Their current-reward terms become negative squares. -/
-section
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
-
-namespace Rows
-variable (R : Rows G m c C) (r : S)
-
-/-- Expected score of a player under the current table. -/
-def gain (X : Table A) (i : I) (s : S) := (X s i).mean (R.g s (X s) i)
-
-variable [∀ s i, Nonempty (A s i)]
-
-theorem upper (hm : Converges G m) {n : ℕ} {X : Table A} {u : ℝ} (hu : 0 < u)
-    (s : S) (hs : s ∈ C) (ho : R.Optimal r n X s)
-    (ht : ∀ i, TiltBound G C (X s) (R.tilt s (X s) i) R.K)
-    (i : I) (hb : ∀ t, |bias G m i (rate G C r c n X i) t| ≤ u)
-    (ha : ∀ a, |adjustment G c m s i (rate G C r c n X i) a| ≤ 2 * u) :
-    0 ≤ R.gain X i s +
-      (next G X (bias G m i (rate G C r c n X i)) s - bias G m i (rate G C r c n X i) s) +
-      rate G C r c n X i * (reward G X i s - c i) +
-      R.K * (2*u) * hazard G C (X s) + rate G C r c n X i * u := by
-  let γ := rate G C r c n X i
-  have cmp := R.corrected r hm hs ho i
-  have h := (abs_le.mp (ht i _ (2*u) (by positivity) ha)).2
-  have eq : (joint (X s)).mean (adjustment G c m s i γ) =
-      next G X (bias G m i γ) s + γ * (reward G X i s - c i) := by
-    unfold adjustment next reward
-    rw [transition_mean,Law.add,Law.smul,Law.sub,Law.const]
-  rw [show rate G C r c n X i = γ from rfl,eq] at h
-  have low := mul_le_mul_of_nonneg_left (abs_le.mp (hb s)).1 (rate_nonneg G C r c n X i)
-  unfold gain
-  dsimp only [γ] at h
-  linarith only [cmp,h,low]
-
-theorem averaged (hm : Converges G m) (hr : r ∈ C) {n : ℕ} {X : Table A}
-    {u : ℝ} (hu : 0 < u) (ho : ∀ s ∈ C, R.Optimal r n X s)
-    (ht : ∀ s ∈ C, ∀ i, TiltBound G C (X s) (R.tilt s (X s) i) R.K)
-    (i : I) (hb : ∀ t, |bias G m i (rate G C r c n X i) t| ≤ u)
-    (ha : ∀ s a, |adjustment G c m s i (rate G C r c n X i) a| ≤ 2 * u) :
-    scale n * short G C r c n X i ^ 2 ≤
-      (visits G C r X n).mean (R.gain X i) +
-      (2 + 2*R.K) * u * (visits G C r X n).mean (fun s => hazard G C (X s)) +
-      (2 + 2*G.B) * u * scale n := by
-  let π := visits G C r X n
-  have h := π.mono_support (f := fun _ => 0) fun s h =>
-    R.upper r hm hu s (visits_support G C r X hr n s h)
-      (ho s (visits_support G C r X hr n s h))
-      (ht s (visits_support G C r X hr n s h)) i hb (ha s)
-  have bd := (abs_le.mp (visits_bound G C r X n _ u hb)).2
-  simp only [Law.const,Law.add,Law.sub,Law.smul,π,rate_excess] at h
-  have hγ : rate G C r c n X i * u ≤ scale n * (2*G.B) * u :=
-    mul_le_mul_of_nonneg_right
-      (mul_le_mul_of_nonneg_left (short_le G C r c R.bounded n X i) (scale_pos n).le) hu.le
-  linarith only [h,bd,hγ]
-
-/-- Sum of the positive aggregation weights. -/
-def L := ∑ i, R.l i
-
-theorem aggregate (hm : Converges G m) (hr : r ∈ C) {n : ℕ} {X : Table A}
-    {u : ℝ} (hu : 0 < u) (ho : ∀ s ∈ C, R.Optimal r n X s)
-    (ht : ∀ s ∈ C, ∀ i, TiltBound G C (X s) (R.tilt s (X s) i) R.K)
-    (hl : ∀ s ∈ C, ∑ i, R.l i * R.gain X i s ≤ -R.d * hazard G C (X s))
-    (hb : ∀ i t, |bias G m i (rate G C r c n X i) t| ≤ u)
-    (ha : ∀ s i a, |adjustment G c m s i (rate G C r c n X i) a| ≤ 2 * u)
-    (hs : R.L * (2 + 2 * R.K) * u ≤ R.d) :
-    ∀ i, R.l i * short G C r c n X i ^ 2 ≤ R.L * (2 + 2*G.B) * u := by
-  let π := visits G C r X n
-  let p := fun s => hazard G C (X s)
-  let a := fun i => short G C r c n X i ^ 2
-  let E := (2+2*R.K) * u * π.mean p + (2+2*G.B) * u * scale n
-  have hi (i : I) : scale n * (R.l i * a i) ≤
-      R.l i * π.mean (R.gain X i) + R.l i * E := by
-    rw [← mul_add,mul_left_comm]
-    exact (mul_le_mul_of_nonneg_left (by
-      dsimp only [a,E,π,p]
-      exact (R.averaged r hm hr hu ho ht i (hb i) (fun s => ha s i)).trans_eq (add_assoc _ _ _))
-        (R.pos i).le)
-  have sum := sum_le_sum (s := univ) (fun i _ => hi i)
-  rw [← mul_sum,sum_add_distrib,← sum_mul] at sum
-  have loss : (∑ i, R.l i * π.mean (R.gain X i)) ≤ -R.d * π.mean p := by
-    simp only [← Law.smul, Law.sum]
-    exact π.mono_support fun s ht => hl s (visits_support G C r X hr n s ht)
-  have hp : 0 ≤ π.mean p := Law.nonneg _ fun _ => hazard_nonneg _
-  have small := mul_le_mul_of_nonneg_right hs hp
-  intro i
-  have one : R.l i * a i ≤ ∑ j, R.l j * a j :=
-    single_le_sum (f := fun j => R.l j * a j)
-      (fun j _ => mul_nonneg (R.pos j).le (sq_nonneg _)) (mem_univ i)
-  apply one.trans
-  apply le_of_mul_le_mul_left _ (scale_pos n)
-  unfold E at sum
-  unfold L at small ⊢
-  linarith only [sum,loss,small]
-
-end Rows
 end
 
 /-! Identification of a minimal rare group with an actual coalition
@@ -574,80 +473,6 @@ theorem tilt_bound (x y : Mix A s) (α : ∀ j, A s j → ℝ)
   exact (tilt_product x y bound f hf).trans_eq (by ring)
 end
 
-/-! A communicating family of stable score zeroes satisfying the
-fixed-cutoff loss and comparison tests supports a uniform equilibrium.
-The perturbation uses a deterministic finite averaging window n+1 and
-a reciprocal reward weight 1/(n + 1), chosen on the same scale. -/
-section
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
-
-namespace Rows
-variable (R : Rows G m c C)
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem tolerance {e : ℝ} (he : 0 < e) :
-    ∃ u : ℝ, 0 < u ∧ R.L * (2+2*R.K) * u ≤ R.d ∧
-      ∀ i, R.L * (2+2*G.B) * u ≤ R.l i * e ^ 2 := by
-  have sm (k b : ℝ) (hb : 0 < b) : ∀ᶠ n in atTop, k * scale n ≤ b :=
-    (scale_limit.const_mul k).eventually (ge_mem_nhds (by simpa using hb : k * 0 < b))
-  have ok : ∀ᶠ n in atTop, ∀ i, R.L * (2+2*G.B) * scale n ≤ R.l i * e^2 :=
-    eventually_all.mpr fun i => sm _ _ (mul_pos (R.pos i) (sq_pos_of_pos he))
-  obtain ⟨n,h,h'⟩ := (ok.and (sm (R.L * (2+2*R.K)) _ R.dpos)).exists
-  exact ⟨scale n,scale_pos n,h',h⟩
-
-include R in
-theorem approximate (hm : Converges G m) (r : S) (hr : r ∈ C)
-    (e : ℝ) (he : 0 < e) : ∃ X π, Approx G m c C X π e := by
-  have he' : 0 < e/4 := by positivity
-  obtain ⟨u,hu,hs,hb⟩ := R.tolerance he
-  obtain ⟨n,⟨X,hX⟩,hbi,ha,hδ⟩ := ((R.fixed r hm he').and
-    ((bias_small G C r c m hm R.bounded hu).and
-    ((adjustment_small G C r c m hm R.bounded hu).and
-      (scale_limit.eventually (ge_mem_nhds he'))))).exists
-  let π := visits G C r X n
-  have hp := visits_support G C r X hr n
-  have ex (s : S) (hc : s ∈ C) := (hX s hc).1.1
-  have agg := R.aggregate r hm hr hu (fun s hc => (hX s hc).2.1)
-    (fun s hc => (hX s hc).1.2.2.1)
-    (fun s hc => (hX s hc).1.2.2.2 (hX s hc).2.2) (hbi X) (ha X) hs
-  refine ⟨X,π,hp,fun s hc => (ex s hc).trans (by linarith),?_,?_,?_⟩
-  · intro s hc i d
-    exact ((hX s hc).1.2.1 i d).trans (by linarith)
-  · intro f B hB hf
-    have low : π.mean (fun s => hazard G C (X s)) ≤ e / 4 :=
-      (π.mono_support (fun s ht => ex s (hp s ht))).trans (π.const _).le
-    have small : 2 * (scale n + π.mean (fun s => hazard G C (X s))) ≤ e := by
-      linarith only [low,hδ]
-    refine (visits_bound G C r X n f B hf).trans ?_
-    have h := mul_le_mul_of_nonneg_left small hB
-    rw [← mul_assoc,mul_comm B 2] at h
-    exact h
-  · intro i
-    have sq := le_of_mul_le_mul_left ((agg i).trans (hb i)) (R.pos i)
-    have sh := (sq_le_sq.mp sq).trans_eq (abs_of_pos he)
-    have h : c i - π.mean (reward G X i) ≤ e :=
-      (le_max_right _ _).trans (le_of_abs_le sh)
-    exact sub_le_iff_le_add'.mp h
-
-include R in
-theorem occupation (hm : Converges G m) (hc : C.Nonempty) :
-    ∃ b : I → ℝ, (∀ i, c i ≤ b i) ∧ Nonempty (SafeOccupation G m b C Unit) := by
-  obtain ⟨r,hr⟩ := hc
-  obtain ⟨X,π,h⟩ := limit (R.approximate hm r hr)
-  exact exact_occupation X π R.common R.connect h
-
-include R in
-theorem statewise (hm : Converges G m) (cap : G.Cap m) (s : S) (hs : s ∈ C) :
-    G.Statewise s := by
-  obtain ⟨b,_,⟨O⟩⟩ := R.occupation hm ⟨s,hs⟩
-  exact O.statewise cap s hs
-
-end Rows
-end
-
 end MathEconLib.GameTheory.Stochastic.Game.Top
 end
 
@@ -733,10 +558,8 @@ theorem solved (hn : C.Nonempty) (hd : T.Departures)
     (hi : ∀ s ∈ C, ind (T.g s) (T.Z s) ≠ 0) : ∃ s ∈ C, G.Statewise s := by
   have hm := D.floors.converges D.caps
   have neg := T.negative hd
-  obtain ⟨r,hr⟩ := hn
-  have hb (i : I) : |c i| ≤ G.B := by rw [← T.common r hr]; exact D.bound r i
-  obtain ⟨F,hg,hz⟩ := T.family hm neg hb
-  exact F.solved D.floors D.caps ⟨r,hr⟩ (by rw [hg]; exact T.cg)
+  obtain ⟨F,hg,hz⟩ := T.family hm neg
+  exact F.solved D.floors D.caps hn (by rw [hg]; exact T.cg)
     (by rw [hg,hz]; exact T.isolated hm neg) (by rw [hg,hz]; exact hi)
 
 theorem exclusion (hn : C.Nonempty) (ha : ∀ s ∈ C, ¬ G.Statewise s)

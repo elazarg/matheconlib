@@ -5,7 +5,7 @@ Authors: Yannik Ole Schiffner
 -/
 module
 
-public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Product
+public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Degree
 public import MathEconLib.GameTheory.Stochastic.Top.Rows
 
 /-!
@@ -323,11 +323,8 @@ theorem rectangle_index (hg : Continuous g) (hne : ∀ i, (D i).Nonempty)
 end MathEconLib.GameTheory.Stochastic.Index
 end
 
-open MathEconLib.BrouwerDegree
-
-/-! Simultaneous perturbation of isolated score equilibria. Each local
-index is computed in the original player-action space. The perturbed
-scores may depend on the entire table of independent mixed actions. -/
+/-! Local continuation on a closed slice. It suffices to exclude escape from
+the slice near its original equilibria, jointly in point and parameter. -/
 noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Index
 open Filter Topology Discounted
@@ -335,143 +332,86 @@ open Filter Topology Discounted
 variable {I S : Type} [Fintype I] {A : S → I → Type}
 variable [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] {s : S}
 
-/-- Score function with an action-dependent perturbation. -/
-def shift (g : Score A s) (b : ∀ i, A s i → ℝ) : Score A s :=
-  fun x => g x + b
+variable {P : Type} [TopologicalSpace P] {F : P → Score A s}
+    {R : Set (Mix A s)} {p : P}
 
-/-- Uniform in the original profile, via compactness of the product of
-the mixed-action simplexes. -/
-theorem nash_stable {g : Score A s} (hg : Continuous g) {r : ℝ} (hr : 0 < r) :
-    ∃ η : ℝ, 0 < η ∧ ∀ x : Mix A s, ∀ b : ∀ i, A s i → ℝ,
-      (∀ i d, |b i d| ≤ η) →
-      ‖embed (nash (shift g b) x) - embed (nash g x)‖ < r := by
-  let B := ∀ i, A s i → ℝ
-  let F (p : B × Mix A s) := embed (nash (shift g p.1) p.2) - embed (nash g p.2)
-  have hc : Continuous F :=
-    (continuous_embed.comp (continuous_nash (g := fun p : B × Mix A s => shift g p.1)
-      continuous_snd ((hg.comp continuous_snd).add continuous_fst))).sub
-      (continuous_embed.comp (continuous_nash (g := fun _ => g)
-        continuous_snd (hg.comp continuous_snd)))
-  have he : ∀ᶠ b : B in 𝓝 0, ∀ x ∈ (Set.univ : Set (Mix A s)), ‖F (b,x)‖ < r := by
-    refine isCompact_univ.eventually_forall_of_forall_eventually (P := fun b x => ‖F (b,x)‖ < r) ?_
-    intro x _
-    have eq : shift g 0 = g := by funext x; exact add_zero _
-    exact hc.norm.continuousAt.eventually (gt_mem_nhds (by simpa [F, eq] using hr))
-  obtain ⟨δ, hp, ok⟩ := Metric.eventually_nhds_iff.mp he
-  refine ⟨δ / 2, half_pos hp, fun x b hb => ok (y := b) ?_ x (Set.mem_univ _)⟩
-  rw [dist_zero_right]
-  exact (pi_norm_lt_iff hp).mpr fun i => (pi_norm_lt_iff hp).mpr fun d => by
-    rw [Real.norm_eq_abs]
-    exact (hb i d).trans_lt (half_lt_self hp)
+omit [Fintype I] in
+theorem equilibrium_graph (hc : Continuous (fun q : P × Mix A s => F q.1 q.2)) :
+    IsClosed {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} := by
+  simp_rw [← nash_iff]
+  exact isClosed_eq (continuous_nash (g := fun q : P × Mix A s => F q.1)
+    continuous_snd hc) continuous_snd
 
-theorem isolate_inside {g : Score A s} {Z U : Set (Mix A s)}
-    (hz : Isolated g Z) (hu : ∀ x ∈ Z, U ∈ 𝓝 x) :
-    ∃ O, Isolates g Z O ∧ ∀ z ∈ O, retract z ∈ U := by
-  obtain ⟨O, ho⟩ := exists_isolates hz
-  let V := O ∩ retract ⁻¹' interior U
-  have inside (x) (hx : x ∈ Z) : embed x ∈ V := by
-    refine ⟨ho.inside x hx, ?_⟩
-    rw [Set.mem_preimage, retract_embed]
-    exact mem_interior_iff_mem_nhds.mpr (hu x hx)
-  exact ⟨V, ho.shrink (ho.opened.inter (isOpen_interior.preimage continuous_retract))
-    Set.inter_subset_left inside, fun _ h => interior_subset h.2⟩
+theorem ind_slice (hc : Continuous (fun q : P × Mix A s => F q.1 q.2))
+    (hr : IsClosed R) (he : ∀ x ∈ eqSet (F p) ∩ R, ∀ᶠ q : P × Mix A s in 𝓝 (p,x),
+      q.2 ∈ eqSet (F q.1) → q.2 ∈ R) :
+    Isolated (F p) (eqSet (F p) ∩ R) ∧
+    ∀ᶠ t in 𝓝 p, ind (F t) (eqSet (F t) ∩ R) = ind (F p) (eqSet (F p) ∩ R) := by
+  let bad := {q : P × Mix A s | q.2 ∈ eqSet (F q.1) ∧ q.2 ∉ R}
+  have cg := equilibrium_graph hc
+  have hb : closure bad ⊆ {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} :=
+    closure_minimal (fun _ hx => hx.1) cg
+  let Q := {t | ∀ x ∈ R, (t,x) ∉ closure bad}
+  have hq : Q ∈ 𝓝 p := by
+    refine hr.isCompact.eventually_forall_of_forall_eventually
+      (P := fun t x => (t,x) ∉ closure bad) ?_
+    intro x hx
+    refine isClosed_closure.isOpen_compl.mem_nhds ?_
+    intro hh
+    obtain ⟨q,hq,hq',hq''⟩ := mem_closure_iff_nhds.mp hh _ (he x ⟨hb hh,hx⟩)
+    exact hq'' (hq hq')
+  have hp := mem_of_mem_nhds hq
+  have cc : Continuous (fun q : Q × Mix A s => (q.1.val,q.2)) :=
+    (continuous_subtype_val.comp continuous_fst).prodMk continuous_snd
+  have hs : IsClosed {q : Q × Mix A s | q.2 ∈ eqSet (F q.1.val) ∩ R} :=
+    (cg.preimage cc).inter (hr.preimage continuous_snd)
+  have hd : IsClosed {q : Q × Mix A s |
+      q.2 ∈ eqSet (F q.1.val) \ (eqSet (F q.1.val) ∩ R)} := by
+    have eq : {q : Q × Mix A s | q.2 ∈ eqSet (F q.1.val) \ (eqSet (F q.1.val) ∩ R)} =
+        (fun q : Q × Mix A s => (q.1.val,q.2)) ⁻¹' closure bad := by
+      ext q
+      exact ⟨fun hx => subset_closure ⟨hx.1,fun hy => hx.2 ⟨hx.1,hy⟩⟩,
+        fun hx => ⟨hb hx,fun hy => q.1.property _ hy.2 hx⟩⟩
+    rw [eq]
+    exact isClosed_closure.preimage cc
+  have cp : Continuous (fun x : Mix A s => ((⟨p,hp⟩ : Q),x)) :=
+    continuous_const.prodMk continuous_id
+  refine ⟨⟨Set.inter_subset_left,hs.preimage cp,hd.preimage cp⟩,?_⟩
+  rw [← nhdsWithin_eq_nhds.mpr hq,nhdsWithin_eq_map_subtype_coe hp,eventually_map]
+  have hc' := hc.comp cc
+  simp only [Function.comp_def] at hc'
+  exact ind_locally_constant (G := fun t : Q => F t.val) (B := fun t => eqSet (F t.val) ∩ R)
+    hc' (fun _ => Set.inter_subset_left) hs hd ⟨p,hp⟩
 
-variable [Fintype S] {g : ∀ s, Score A s} {Z : ∀ s, Set (Mix A s)}
-
-/-- Convert a table of ambient vectors into mixed actions at every state. -/
-def table (z : ∀ s, Space A s) : ∀ s, Mix A s := fun s => retract (z s)
-
-omit [Fintype S] in
-private theorem continuous_table : Continuous (table (A := A)) :=
-  continuous_pi fun s => continuous_retract.comp (continuous_apply s)
-
-omit [Fintype S] in
-private theorem continuous_shift_residual {s : S} {g : Score A s}
-    {B : Type} [TopologicalSpace B] {z : B → Space A s} {b : B → ∀ i, A s i → ℝ}
-    (hg : Continuous g) (hz : Continuous z) (hb : Continuous b) :
-    Continuous (fun t => residual (shift g (b t)) (z t)) := by
-  have hn := continuous_nash (g := fun t => shift g (b t))
-    (x := fun t => retract (z t)) (continuous_retract.comp hz)
-    ((hg.comp (continuous_retract.comp hz)).add hb)
-  exact hz.sub (continuous_embed.comp hn)
-
-private theorem robust_all (hg : ∀ s, Continuous (g s)) (hz : ∀ s, Isolated (g s) (Z s))
-    (hi : ∀ s, ind (g s) (Z s) ≠ 0)
-    (U : ∀ s, Set (Mix A s)) (hu : ∀ s, ∀ x ∈ Z s, U s ∈ 𝓝 x) :
-    ∃ η : ℝ, 0 < η ∧ ∀ Δ : (∀ s, Mix A s) → ∀ s i, A s i → ℝ,
-      (∀ s i d, Continuous (fun X => Δ X s i d)) →
-      (∀ X s i d, |Δ X s i d| ≤ η) →
-      ∃ X : ∀ s, Mix A s, ∀ s, X s ∈ U s ∧
-        ∀ i, Best (X s i) (fun d => g s (X s) i d + Δ X s i d) := by
-  choose O ho hin using fun s => isolate_inside (hz s) (hu s)
-  let f (s : S) := residual (g s)
-  have nonzero (s : S) : degree (f s) (O s) ≠ 0 := (ind_eq (hg s) (ho s)) ▸ hi s
-  obtain ⟨r, hr, stable⟩ := product_stable (d := dim A) (f := f) (O := O)
-    (fun s => continuous_residual (hg s)) (fun s => (ho s).opened)
-    (fun s => bounded_box.subset (ho s).bounded) (fun s => (ho s).avoids) nonzero
-  choose δ hp close using fun s => nash_stable (hg s) hr
-  have tail : ∀ᶠ η : ℝ in 𝓝[>] 0, ∀ s, η ≤ δ s := by
-    refine eventually_all.mpr fun s => ?_
-    filter_upwards [nhdsWithin_le_nhds (gt_mem_nhds (hp s))] with η hη
-    exact le_of_lt hη
-  obtain ⟨η, le, pe⟩ := (tail.and self_mem_nhdsWithin).exists
-  refine ⟨η, pe, fun Δ hc hb => ?_⟩
-  let H (z : Blocks (dim A)) (s : S) := residual (shift (g s) (Δ (table z) s)) (z s)
-  have cont : Continuous H := by
-    refine continuous_pi fun s => ?_
-    have hd : Continuous (fun z : Blocks (dim A) => Δ (table z) s) :=
-      continuous_pi fun i => continuous_pi fun d => (hc s i d).comp continuous_table
-    exact continuous_shift_residual (z := fun z : Blocks (dim A) => z s)
-      (hg s) (continuous_apply s) hd
-  have near (z : Blocks (dim A)) : ‖H z - productMap f z‖ < r := by
-    refine (pi_norm_lt_iff hr).mpr fun s => ?_
-    simp only [H, productMap, f, residual, Pi.sub_apply, sub_sub_sub_cancel_left]
-    rw [norm_sub_rev]
-    exact close s (retract (z s)) (Δ (table z) s) fun i d =>
-      (hb (table z) s i d).trans (le s)
-  obtain ⟨z, hz', eq⟩ := stable H cont (fun z _ => near z)
-  refine ⟨table z, fun s => ⟨hin s (z s) (hz' s (Set.mem_univ _)), ?_⟩⟩
-  have he : residual (shift (g s) (Δ (table z) s)) (z s) = 0 := congrFun eq s
-  obtain ⟨x, hx, ex⟩ := (residual_zero _ _).mp he
-  have et : x = table z s := by
-    change x = retract (z s)
-    rw [← ex, retract_embed]
-  rw [et] at hx
-  exact hx
-
-/-- Simultaneous persistence on a selected set of states, with no
-restrictions on the score data at other states. -/
-theorem robust (C : Finset S) (hg : ∀ s ∈ C, Continuous (g s))
+/-- A nonzero index supplies an equilibrium near the chosen set in each
+nearby game. The state and the perturbation can be chosen independently. -/
+theorem robust {g : ∀ s, Score A s} {Z : ∀ s, Set (Mix A s)}
+    (C : Finset S) (hg : ∀ s ∈ C, Continuous (g s))
     (hz : ∀ s ∈ C, Isolated (g s) (Z s)) (hi : ∀ s ∈ C, ind (g s) (Z s) ≠ 0) :
     Game.Top.Robust C g Z := by
-  classical
-  intro U hu
-  let f (s : S) : Score A s := if s ∈ C then g s else 0
-  let T (s : S) := if s ∈ C then Z s else eqSet (f s)
-  let V (s : S) := if s ∈ C then U s else Set.univ
-  have hc (s : S) : Continuous (f s) := by
-    by_cases h : s ∈ C
-    · simpa only [f, ite_eq_left h] using hg s h
-    · simp only [f, ite_eq_right h]
-      exact continuous_const
-  have hs (s : S) : Isolated (f s) (T s) := by
-    by_cases h : s ∈ C
-    · simpa only [f, T, ite_eq_left h] using hz s h
-    · simp only [T, ite_eq_right h]
-      exact ⟨subset_rfl, isClosed_eqSet (hc s), by simp⟩
-  have hn (s : S) : ind (f s) (T s) ≠ 0 := by
-    by_cases h : s ∈ C
-    · simpa only [f, T, ite_eq_left h] using hi s h
-    · simp only [T, ite_eq_right h, ind_all (hc s)]
-      exact one_ne_zero
-  have hv (s : S) : ∀ x ∈ T s, V s ∈ 𝓝 x := by
-    by_cases h : s ∈ C
-    · simpa only [V, T, ite_eq_left h] using hu s h
-    · simp [V, h]
-  obtain ⟨η, hp, ok⟩ := robust_all hc hs hn V hv
-  refine ⟨η, hp, fun Δ hd hb => ?_⟩
-  obtain ⟨X, hX⟩ := ok Δ hd hb
-  exact ⟨X, fun s h => by simpa only [f, V, ite_eq_left h] using hX s⟩
+  intro s hs U hu Δ hΔ h0
+  obtain ⟨sub, closed, other⟩ := hz s hs
+  obtain ⟨V, op, hv, inc⟩ := normal_exists_closure_subset closed
+    (isOpen_interior.inter other.isOpen_compl)
+    (fun x hx => ⟨mem_interior_iff_mem_nhds.mpr (hu x hx), fun h => h.2 hx⟩)
+  let F := fun t => g s + Δ t
+  have cont : Continuous (fun q : ℝ × Mix A s => F q.1 q.2) :=
+    ((hg s hs).comp continuous_snd).add hΔ
+  have eq : F 0 = g s := by simp [F, h0]
+  have slice : eqSet (F 0) ∩ closure V = Z s := by
+    rw [eq]
+    exact Set.Subset.antisymm (fun x h => by_contra fun hn => (inc h.2).2 ⟨h.1, hn⟩)
+      (fun x hx => ⟨sub hx, subset_closure (hv hx)⟩)
+  have keep := (ind_slice (p := 0) (F := F) cont (R := closure V) isClosed_closure
+    (fun x hx => ((continuous_snd.tendsto (0,x)).eventually
+      (op.mem_nhds (hv (slice ▸ hx)))).mono fun _ hy _ => subset_closure hy)).2
+  rw [slice, eq] at keep
+  filter_upwards [keep] with t ht
+  obtain ⟨x, hx, hV⟩ := Set.nonempty_iff_ne_empty.mpr (show eqSet (F t) ∩ closure V ≠ ∅ from by
+    intro he
+    rw [he, ind_empty (g := F t) (cont.comp (continuous_const.prodMk continuous_id))] at ht
+    exact hi s hs ht.symm)
+  exact ⟨x, interior_subset (inc hV).1, hx⟩
 
 end MathEconLib.GameTheory.Stochastic.Index
 end

@@ -123,13 +123,8 @@ theorem Region.freeze (R : Region D η c V C w) (hs : s ∈ C)
     have hv := hx.1 v (reachable ((supported_play pb).2.mpr hd) pv)
     simp only [W, hv, ↓reduceIte, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
     ring
-  have drop := Vp.drop s x W w feasible
-  have pp : 0 ≤ G.forecast x (fun b v => G.killed v + sq (W b v - w)) :=
-    Law.nonneg _ fun b => Law.nonneg _ fun v =>
-      add_nonneg (by unfold killed; split <;> norm_num) (sq_pos _)
   let f := fun b v => G.live V v (W b v)
-  have bd : V s w ≤ G.forecast x f :=
-    (le_add_of_nonneg_right (mul_nonneg Vp.positive.le pp)).trans drop
+  have bd : V s w ≤ G.forecast x f := Vp.le_forecast feasible
   have out (b) (pb : 0 < (joint x).mass b) (v) (pv : 0 < (G.move s b).mass v) :
       f b v = V s (w + (r * Z b v) • e) := by
     have hv := hx.1 v (reachable pb pv)

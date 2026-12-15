@@ -66,7 +66,6 @@ public import MathEconLib.ForMathlib.Analysis.CalculusImports
 public import MathEconLib.ForMathlib.Analysis.DiscountedTracker
 public import MathEconLib.ForMathlib.Analysis.FiniteDimensionalImports
 public import MathEconLib.ForMathlib.Analysis.Interpolation
-public import MathEconLib.ForMathlib.Analysis.LocalTaylor
 public import MathEconLib.ForMathlib.Analysis.Morse.Approach
 public import MathEconLib.ForMathlib.Analysis.Morse.Basic
 public import MathEconLib.ForMathlib.Analysis.Morse.Components
@@ -113,12 +112,10 @@ public import MathEconLib.ForMathlib.Quasiconvex
 public import MathEconLib.ForMathlib.Schauder
 public import MathEconLib.ForMathlib.StochasticOrder
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Approx
-public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Blocks
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Core
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Deg
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Degree
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Heinz
-public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Product
 public import MathEconLib.ForMathlib.Topology.MetricSpace.CoverMax
 public import MathEconLib.ForMathlib.Topology.UniformWitness
 public import MathEconLib.GameTheory.Equilibrium.Choice
@@ -170,12 +167,14 @@ public import MathEconLib.GameTheory.Stochastic.Nested.Rebase
 public import MathEconLib.GameTheory.Stochastic.Nested.Shift
 public import MathEconLib.GameTheory.Stochastic.Occupation.Basic
 public import MathEconLib.GameTheory.Stochastic.Occupation.Implementation
+public import MathEconLib.GameTheory.Stochastic.Occupation.Prices
 public import MathEconLib.GameTheory.Stochastic.Potential
 public import MathEconLib.GameTheory.Stochastic.Promises
 public import MathEconLib.GameTheory.Stochastic.RectangleData
 public import MathEconLib.GameTheory.Stochastic.Rectangles
 public import MathEconLib.GameTheory.Stochastic.Saddles
 public import MathEconLib.GameTheory.Stochastic.SafeActions
+public import MathEconLib.GameTheory.Stochastic.Top.Perturbation
 public import MathEconLib.GameTheory.Stochastic.Top.Rows
 public import MathEconLib.GameTheory.Stochastic.Top.Tests
 public import MathEconLib.GameTheory.Stochastic.UniformPayoff
@@ -287,6 +286,7 @@ public import MathEconLib.Probability.FinDist.Law
 public import MathEconLib.Probability.FinDist.LawIntegral
 public import MathEconLib.Probability.FinDist.Lorenz
 public import MathEconLib.Probability.FinDist.Measure
+public import MathEconLib.Probability.FinDist.Mixture
 public import MathEconLib.Probability.FinDist.ObservableMixture
 public import MathEconLib.Probability.FinDist.Projection
 public import MathEconLib.Probability.FinDist.Simplex

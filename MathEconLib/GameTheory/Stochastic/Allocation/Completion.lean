@@ -303,7 +303,6 @@ theorem no_indifference (h : Completion D η V a U H W Y) (ch : C ⊆ H)
     rw [offset,hw]
     exact sub_nonpos.mpr (((hu.box F.land.small.1.le t) j).2)
   have hp := F.stat s (ch hs) _ feas
-  rw [Morse.expand] at hp
   exact neg.not_ge hp
 
 theorem lift (h : Completion D η V a U H W Y) (ch : C ⊆ H)

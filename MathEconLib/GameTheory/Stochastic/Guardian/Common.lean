@@ -431,7 +431,6 @@ theorem excludes_at (R : Region D η b V C α) (hs : s ∈ C) (hM : M ∈ J s)
     rw [offset,hw]
     exact sub_nonpos.mpr (((hu.box he'.le t) j).2)
   have hp := sign z feas neutral
-  rw [Morse.expand] at hp
   exact neg.not_ge hp
 
 /-- At the coordinate minimum, equality cannot hold if no point of the

@@ -113,23 +113,4 @@ theorem Rare.feasible (h : G.Rare D η C x w u ρ q δ)
   have hb := (h.shift_bound hB bd i).trans tiny
   exact (h.safe i d).trans (by linarith only [(abs_le.mp hb).1])
 
-open Classical in
-theorem corrected_variance (C : Finset S) (x : Mix A s) (w : I → ℝ) (u : S → I → ℝ) :
-    G.forecast x (fun a t => sq (G.corrected C x w u a t - (w + G.shiftMean C x w u))) =
-      ∑ i, (G.kernel C x i).variance (offset w u i) := by
-  simp only [sq, Pi.sub_apply]
-  rw [forecast_sum _ _ _ (fun i a t =>
-    (G.corrected C x w u a t i - (w + G.shiftMean C x w u) i)^2)]
-  apply sum_congr rfl
-  intro i _
-  let f := offset w u i
-  let K := G.kernel C x i
-  let d := K.total f
-  rw [G.forecast_congr x (g := fun a t =>
-    if t ∈ C then (K.h f (a i) - d)^2 else (f t - d)^2) ?_]
-  · exact forecast_split C x i (fun b => (K.h f b - d)^2) (fun t => (f t - d)^2)
-  intro a _ t
-  simp only [corrected, ite_apply, Pi.add_apply, adjust, K, d, f, shiftMean, offset]
-  split <;> ring
-
 end MathEconLib.GameTheory.Stochastic.Game

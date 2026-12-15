@@ -27,6 +27,9 @@ This adapts the Lean proof of Theorem 1.1 in Yannik Ole Schiffner (2026),
 on the absolute rewards. The main reduction is `Game.uniform_of_statewise`. Finding statewise
 certificates uses the potential in `Stochastic.Potential`, the equilibrium index
 in `Stochastic.Index` and the descent argument completed in `Stochastic.Existence`.
+This version tests safe long-run frequencies by linear separation in
+`Stochastic.Occupation.Prices`. It controls rare exits by the first moment of
+the adjustment in `Stochastic.Direction`.
 All proofs are in this library and its existing Mathlib dependency.
 
 [1]: https://doi.org/10.5281/zenodo.25130585

@@ -20,8 +20,7 @@ open MathEconLib.Probability
 
 open MathEconLib.BrouwerDegree
 
-/-! Local continuation on a closed slice. It suffices to exclude escape from
-the slice near its original equilibria, jointly in point and parameter. -/
+/-! Pulling a rectangle toward one profile computes its local index. -/
 noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Index
 open Filter Topology Discounted
@@ -29,57 +28,6 @@ open Filter Topology Discounted
 variable {I S : Type} [Fintype I] {A : S → I → Type}
 variable [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] {s : S}
 variable {g : Score A s} {M : ∀ i, Finset (A s i)} {x z : Mix A s}
-
-variable {P : Type} [TopologicalSpace P] {F : P → Score A s}
-    {R : Set (Mix A s)} {p : P}
-
-omit [Fintype I] in
-theorem equilibrium_graph (hc : Continuous (fun q : P × Mix A s => F q.1 q.2)) :
-    IsClosed {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} := by
-  simp_rw [← nash_iff]
-  exact isClosed_eq (continuous_nash (g := fun q : P × Mix A s => F q.1)
-    continuous_snd hc) continuous_snd
-
-theorem ind_slice (hc : Continuous (fun q : P × Mix A s => F q.1 q.2))
-    (hr : IsClosed R) (he : ∀ x ∈ eqSet (F p) ∩ R, ∀ᶠ q : P × Mix A s in 𝓝 (p,x),
-      q.2 ∈ eqSet (F q.1) → q.2 ∈ R) :
-    Isolated (F p) (eqSet (F p) ∩ R) ∧
-    ∀ᶠ t in 𝓝 p, ind (F t) (eqSet (F t) ∩ R) = ind (F p) (eqSet (F p) ∩ R) := by
-  let bad := {q : P × Mix A s | q.2 ∈ eqSet (F q.1) ∧ q.2 ∉ R}
-  have cg := equilibrium_graph hc
-  have hb : closure bad ⊆ {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} :=
-    closure_minimal (fun _ hx => hx.1) cg
-  let Q := {t | ∀ x ∈ R, (t,x) ∉ closure bad}
-  have hq : Q ∈ 𝓝 p := by
-    refine hr.isCompact.eventually_forall_of_forall_eventually
-      (P := fun t x => (t,x) ∉ closure bad) ?_
-    intro x hx
-    refine isClosed_closure.isOpen_compl.mem_nhds ?_
-    intro hh
-    obtain ⟨q,hq,hq',hq''⟩ := mem_closure_iff_nhds.mp hh _ (he x ⟨hb hh,hx⟩)
-    exact hq'' (hq hq')
-  have hp := mem_of_mem_nhds hq
-  have cc : Continuous (fun q : Q × Mix A s => (q.1.val,q.2)) :=
-    (continuous_subtype_val.comp continuous_fst).prodMk continuous_snd
-  have hs : IsClosed {q : Q × Mix A s | q.2 ∈ eqSet (F q.1.val) ∩ R} :=
-    (cg.preimage cc).inter (hr.preimage continuous_snd)
-  have hd : IsClosed {q : Q × Mix A s |
-      q.2 ∈ eqSet (F q.1.val) \ (eqSet (F q.1.val) ∩ R)} := by
-    have eq : {q : Q × Mix A s | q.2 ∈ eqSet (F q.1.val) \ (eqSet (F q.1.val) ∩ R)} =
-        (fun q : Q × Mix A s => (q.1.val,q.2)) ⁻¹' closure bad := by
-      ext q
-      exact ⟨fun hx => subset_closure ⟨hx.1,fun hy => hx.2 ⟨hx.1,hy⟩⟩,
-        fun hx => ⟨hb hx,fun hy => q.1.property _ hy.2 hx⟩⟩
-    rw [eq]
-    exact isClosed_closure.preimage cc
-  have cp : Continuous (fun x : Mix A s => ((⟨p,hp⟩ : Q),x)) :=
-    continuous_const.prodMk continuous_id
-  refine ⟨⟨Set.inter_subset_left,hs.preimage cp,hd.preimage cp⟩,?_⟩
-  rw [← nhdsWithin_eq_nhds.mpr hq,nhdsWithin_eq_map_subtype_coe hp,eventually_map]
-  have hc' := hc.comp cc
-  simp only [Function.comp_def] at hc'
-  exact ind_locally_constant (G := fun t : Q => F t.val) (B := fun t => eqSet (F t.val) ∩ R)
-    hc' (fun _ => Set.inter_subset_left) hs hd ⟨p,hp⟩
 
 /- A fixed point in the rectangle is unique if the internal scores pull
 strictly toward the given mixed action. -/

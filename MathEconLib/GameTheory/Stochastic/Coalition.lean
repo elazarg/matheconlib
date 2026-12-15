@@ -277,10 +277,10 @@ theorem MinimalExit.direction {c : ℝ} (h : G.MinimalExit C x a H q ρ)
     (conn : G.Communicates D.m w (3 * η) C) (hs : s ∈ C)
     (safe : G.Admits D.m w (3 * η) C x)
     (neutral : ∀ i, H = {i} → ρ.mean (offset w u i) = 0) :
-    (∑ i, gradient (V s) w i * ρ.mean (offset w u i)) +
-      c * (ρ.mean G.killed + ρ.mean (fun t => sq (u t - w))) ≤
-        ρ.mean (fun t => G.live V t (u t)) - V s w :=
-  hV.direction ha hbox hη lη hu conn hs (h.departure hη safe neutral)
+    fderiv ℝ (V s) w (fun i => ρ.mean (offset w u i)) ≤
+      ρ.mean (fun t => G.live V t (u t)) - V s w :=
+  hV.direction ha hbox hη lη hu (fun _ ht => hV.common ha hbox hη lη conn ht hs)
+    hs (h.departure hη safe neutral)
 
 theorem MinimalExit.negative {c : ℝ} (h : G.MinimalExit C x a H q ρ)
     (hV : G.Potential D.m η c V)
@@ -290,15 +290,11 @@ theorem MinimalExit.negative {c : ℝ} (h : G.MinimalExit C x a H q ρ)
     (safe : G.Admits D.m w (3 * η) C x)
     (neutral : ∀ i, H = {i} → ρ.mean (offset w u i) = 0)
     (low : ∀ t ∉ C, G.live V t (u t) < V s w) :
-    ∑ i, gradient (V s) w i * ρ.mean (offset w u i) < 0 := by
+    fderiv ℝ (V s) w (fun i => ρ.mean (offset w u i)) < 0 := by
   have hd := h.direction hV ha hbox hη lη hu conn hs safe neutral
   have out := ρ.below (f := fun t => G.live V t (u t))
     (fun t ht => low t (h.exit.outside h.positive t ht))
-  have hz : 0 ≤ ρ.mean G.killed :=
-    ρ.nonneg fun t => by unfold killed; split <;> norm_num
-  have hv := ρ.nonneg (f := fun t => sq (u t - w)) fun t => sq_pos _
-  exact lt_of_le_of_lt (le_add_of_nonneg_right
-    (mul_nonneg hV.positive.le (add_nonneg hz hv))) (hd.trans_lt (sub_neg.mpr out))
+  exact hd.trans_lt (sub_neg.mpr out)
 end
 
 end MathEconLib.GameTheory.Stochastic.Game

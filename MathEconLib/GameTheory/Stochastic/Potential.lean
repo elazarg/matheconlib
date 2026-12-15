@@ -456,6 +456,14 @@ variable {η c : ℝ} {V : S → (I → ℝ) → ℝ}
     {x : Mix A s} {u : S → I → ℝ} {D : G.Data} {a : ℝ}
 
 open Classical in
+theorem Potential.le_forecast {m : S → I → ℝ} (hV : G.Potential m η c V)
+    {W : Joint A s → S → I → ℝ} {Y : I → ℝ} (h : G.Feasible m η x W Y) :
+    V s Y ≤ G.forecast x (fun a t => G.live V t (W a t)) := by
+  refine le_trans (le_add_of_nonneg_right (mul_nonneg hV.positive.le ?_)) (hV.drop s x W Y h)
+  exact Law.nonneg _ fun _ => Law.nonneg _ fun _ =>
+    add_nonneg (by unfold killed; split <;> norm_num) (sq_pos _)
+
+open Classical in
 theorem Potential.ordinary (hV : G.Potential D.m η c V)
     (hη : 0 ≤ η) (lη : η ≤ 1) (hu : D.Inputs η u) (hx : x ∈ eqSet (G.ordinary s u)) :
     V s (G.output u x) ≤ (transition G x).mean
@@ -596,16 +604,9 @@ theorem Potential.below_mean (hV : G.Potential D.m η c V)
     intro hs i
     simp only [u, ht, hs, ↓reduceIte]
     exact ⟨by linarith, by linarith [D.bound t i]⟩
-  have drop := hV.drop s x _ _ (h.nearby hη ly hu lab)
+  have drop := hV.le_forecast (h.nearby hη ly hu lab)
   have he (f : S → ℝ) : G.forecast x (fun _ => f) = (transition G x).mean f :=
     (transition_mean _ _).symm
-  have loss : 0 ≤ G.forecast x (fun _ t => G.killed t + sq (u t - y)) := by
-    apply Law.nonneg
-    intro a
-    apply Law.nonneg
-    intro t
-    exact add_nonneg (by unfold killed; split <;> norm_num) (sq_pos _)
-  apply (le_add_of_nonneg_right (mul_nonneg hV.positive.le loss)).trans
   refine drop.trans ?_
   rw [he (fun t => G.live V t (u t))]
   refine (Law.congr_support _ ?_).le

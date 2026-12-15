@@ -102,13 +102,7 @@ theorem sign (hs : s ∈ C) (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.Stays 
     fderiv ℝ (V s) w (fun i => ρ.mean (offset w u i)) < 0 := by
   have hd := ex.direction B.land.potential B.region.unsolved B.region.box B.land.small.1
     B.land.small.2.le B.inputs B.region.comm hs (B.safe hs hx stay) neutral
-  have hz : 0 ≤ ρ.mean G.killed :=
-    ρ.nonneg fun t => by unfold killed; split <;> norm_num
-  have hv := ρ.nonneg (f := fun t => sq (u t - w)) fun t => sq_pos _
-  rw [Morse.expand]
-  exact lt_of_le_of_lt (le_add_of_nonneg_right
-    (mul_nonneg B.land.potential.positive.le (add_nonneg hz hv)))
-    (hd.trans_lt (sub_neg.mpr (B.exit_low hs hx stay ex)))
+  exact hd.trans_lt (sub_neg.mpr (B.exit_low hs hx stay ex))
 
 theorem strict_cap (hx : x ∈ eqSet (G.ordinary s u)) (stay : G.Stays H x)
     (i : I) (d : A s i)
