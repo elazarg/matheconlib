@@ -67,18 +67,18 @@ theorem Contact.scores (R : Contact G m c C s M) (hx : x ∈ rectangle M)
   rw [Law.sub,Law.const] at hh
   exact (sub_neg.mp hh).le
 
-theorem Contact.edge (R : Contact G m (ceiling α η) C s M) (he : 0 < η) (hs : s ∈ C)
+theorem Contact.edge (R : Contact G m c C s M) {ρ : ℝ} (he : 0 < ρ) (hs : s ∈ C)
     (ha : ∀ i, a i ∈ M i) (ht : 0 < (G.move s a).mass t) :
-    G.Edge m α (3 * η) C s t := by
+    G.Edge m c ρ C s t := by
   obtain ⟨x,hx,out⟩ := R.tested
-  have ev : ∀ᶠ n in atTop, ∀ i d, G.ordinary s m (tremble x a univ n) i d ≤ α i + 3*η := by
+  have ev : ∀ᶠ n in atTop, ∀ i d, G.ordinary s m (tremble x a univ n) i d ≤ c i + ρ := by
     refine eventually_all.mpr fun i => eventually_all.mpr fun d => ?_
     have h := (continuous_play_mean i (fun z : Joint A s =>
       (G.move s z).mean (fun u => m u i)) d).continuousAt.tendsto.comp
       (tremble_limit x a univ)
     have hi := R.scores hx out i d
-    unfold ceiling at hi
-    exact h.eventually (ge_mem_nhds (show G.ordinary s m x i d < α i + 3*η by linarith))
+    exact h.eventually (ge_mem_nhds (show G.ordinary s m x i d < c i + ρ from
+      hi.trans_lt (lt_add_of_pos_right _ he)))
   obtain ⟨n,hn⟩ := ev.exists
   refine ⟨hs,tremble x a univ n,⟨R.stays ?_,hn⟩,reachable ?_ ht⟩
   · intro j d hd
@@ -89,22 +89,31 @@ theorem Contact.edge (R : Contact G m (ceiling α η) C s M) (he : 0 < η) (hs :
     exact prod_pos fun j _ => by simpa [tremble] using blend_pos (x j) (a j) n
 
 variable {J : Menu A}
-theorem Layer.region (L : Layer G D.m (ceiling α η) C J)
-    (land : Landscape D η b V) (act : ∀ t ∈ C, ¬ G.Statewise t)
-    (box : ∀ t ∈ C, α ∈ D.box η t)
-    (graph : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (Arc G J) s t) :
-    Region D η b V C α := by
-  refine ⟨land,act,box,?_⟩
+/-- Giving each corner a little probability realizes every arc at any positive slack. -/
+theorem Layer.communicates (L : Layer G m c C J)
+    (graph : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (Arc G J) s t)
+    (ρ : ℝ) (hρ : 0 < ρ) : G.Communicates m c ρ C := by
   intro s hs t ht
   suffices hh : ∀ v, Relation.ReflTransGen (Arc G J) s v →
-      v ∈ C ∧ Relation.ReflTransGen (G.Edge D.m α (3 * η) C) s v from (hh t (graph s hs t ht)).2
+      v ∈ C ∧ Relation.ReflTransGen (G.Edge m c ρ C) s v from (hh t (graph s hs t ht)).2
   intro v hv
   induction hv with
   | refl => exact ⟨hs,.refl⟩
   | tail _ h ih =>
     obtain ⟨M,hM,a,ha,ht⟩ := h
     have R := L.contact _ ih.1 M hM
-    exact ⟨R.stay a ha _ ht,ih.2.tail (R.edge land.small.1 ih.1 ha ht)⟩
+    exact ⟨R.stay a ha _ ht,ih.2.tail (R.edge hρ ih.1 ha ht)⟩
+
+theorem Layer.region (L : Layer G D.m (ceiling α η) C J)
+    (land : Landscape D η b V) (act : ∀ t ∈ C, ¬ G.Statewise t)
+    (box : ∀ t ∈ C, α ∈ D.box η t)
+    (graph : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (Arc G J) s t) :
+    Region D η b V C α := by
+  refine ⟨land,act,box,?_⟩
+  exact (L.communicates graph η land.small.1).raise fun i => by
+    unfold ceiling
+    linarith only [land.small.1]
+
 end
 
 /-! The strengthened guardian certificate. Witnesses may depend both on

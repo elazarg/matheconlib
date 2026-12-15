@@ -59,26 +59,14 @@ theorem play_congr (i : I) {y z : Mix A s} (h : ∀ j, j ≠ i → y j = z j) (d
 open Classical in
 theorem play_mass (i : I) (y : Mix A s) (d : A s i) (a : Joint A s) :
     (play i y d).mass a =
-      (if a i = d then 1 else 0) * ∏ j ∈ univ.erase i, (y j).mass (a j) := by
-  change (∏ j, (Function.update y i (pointMass d) j).mass (a j)) = _
-  rw [← mul_prod_erase _ _ (mem_univ i), Function.update_self]
-  apply congrArg ((pointMass d).mass (a i) * ·)
-  exact prod_congr rfl fun j hj => by rw [Function.update_of_ne (mem_erase.mp hj).1]
+      (if a i = d then 1 else 0) * ∏ j ∈ univ.erase i, (y j).mass (a j) :=
+  productD_update_mass i y d a
 
 /-- Conditional independence gives a mixture of pure responses, even for
 zero-probability actions. -/
 theorem disintegrate (i : I) (y : Mix A s) (f : Joint A s → ℝ) :
-    (joint y).mean f = (y i).mean fun d => (play i y d).mean f := by
-  classical
-  unfold Law.mean
-  simp only [mul_sum]
-  rw [sum_comm (s := univ) (t := univ) (f := fun d a =>
-    (y i).mass d * ((play i y d).mass a * f a))]
-  refine sum_congr rfl fun a _ => ?_
-  have eq : (joint y).mass a =
-      (y i).mass (a i) * ∏ j ∈ univ.erase i, (y j).mass (a j) :=
-    (mul_prod_erase univ (fun j => (y j).mass (a j)) (mem_univ i)).symm
-  simp [eq, play_mass, ite_mul, mul_ite, mul_assoc]
+    (joint y).mean f = (y i).mean fun d => (play i y d).mean f :=
+  mean_productD_replace i (x := y) (y := y) (fun _ _ => rfl) f
 
 theorem mixed_le (i : I) {y z : Mix A s} (h : ∀ j, j ≠ i → z j = y j)
     {f : Joint A s → ℝ} {M : ℝ} (hb : ∀ d, (play i y d).mean f ≤ M) :

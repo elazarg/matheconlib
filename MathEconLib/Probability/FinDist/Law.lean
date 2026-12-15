@@ -238,6 +238,112 @@ theorem independent_product [DecidableEq I] {A : I → Type} [∀ i, Fintype (A 
   exact (Fintype.prod_sum (fun i a => (x i).mass a * f i a)).symm
 
 section
+open Topology
+variable [DecidableEq I] {A : I → Type} [∀ i, Fintype (A i)]
+
+open Classical in
+theorem productD_update_mass (i : I) (y : ∀ i, Law (A i)) (d : A i) (a : ∀ i, A i) :
+    Law.mass (FinDist.productD (Function.update y i (pointMass d))) a =
+      (if a i = d then 1 else 0) * ∏ j ∈ univ.erase i, (y j).mass (a j) := by
+  change (∏ j, (Function.update y i (pointMass d) j).mass (a j)) = _
+  rw [← mul_prod_erase _ _ (mem_univ i), Function.update_self]
+  apply congrArg ((pointMass d).mass (a i) * ·)
+  exact prod_congr rfl fun j hj => by rw [Function.update_of_ne (mem_erase.mp hj).1]
+
+/-- When two product laws agree away from one coordinate, the expectation
+under the second is a mixture of one-coordinate replacements in the first. -/
+theorem mean_productD_replace (i : I) {x y : ∀ i, Law (A i)}
+    (h : ∀ j, j ≠ i → y j = x j) (f : (∀ i, A i) → ℝ) :
+    Law.mean (FinDist.productD y) f =
+      (y i).mean fun d => Law.mean (FinDist.productD (Function.update x i (pointMass d))) f := by
+  classical
+  unfold Law.mean
+  simp only [mul_sum]
+  rw [sum_comm (s := univ) (t := univ) (f := fun d a =>
+    (y i).mass d * (Law.mass (FinDist.productD (Function.update x i (pointMass d))) a * f a))]
+  refine sum_congr rfl fun a _ => ?_
+  have eq : Law.mass (FinDist.productD y) a =
+      (y i).mass (a i) * ∏ j ∈ univ.erase i, (x j).mass (a j) := by
+    change (∏ j, (y j).mass (a j)) = _
+    rw [← mul_prod_erase _ _ (mem_univ i)]
+    exact congrArg ((y i).mass (a i) * ·) (prod_congr rfl fun j hj => by
+      rw [h j (mem_erase.mp hj).1])
+  simp [eq, productD_update_mass, ite_mul, mul_ite, mul_assoc]
+
+/-- A uniform bound on changes of marginal expectations adds over the coordinates. -/
+theorem tilt_product (x y : ∀ i, Law (A i)) {V B : ℝ}
+    (h : ∀ i, ∀ f : A i → ℝ, (∀ a, |f a| ≤ B) → |(y i).mean f - (x i).mean f| ≤ V)
+    (f : (∀ i, A i) → ℝ) (hf : ∀ a, |f a| ≤ B) :
+    |Law.mean (FinDist.productD y) f - Law.mean (FinDist.productD x) f| ≤ Fintype.card I * V := by
+  let z (H : Finset I) : ∀ i, Law (A i) := fun i => if i ∈ H then y i else x i
+  have bound (H : Finset I) :
+      |Law.mean (FinDist.productD (z H)) f - Law.mean (FinDist.productD x) f| ≤ H.card * V := by
+    induction H using Finset.induction_on with
+    | empty =>
+      have hz : z ∅ = x := by funext i; simp [z]
+      simp [hz]
+    | @insert j H hj ih =>
+      have he (k : I) (hk : k ≠ j) : z (insert j H) k = z H k := by simp [z,hk]
+      have hstep : |Law.mean (FinDist.productD (z (insert j H))) f -
+          Law.mean (FinDist.productD (z H)) f| ≤ V := by
+        rw [mean_productD_replace j he, mean_productD_replace j (x := z H) (y := z H)
+          (fun _ _ => rfl)]
+        rw [show z (insert j H) j = y j by simp [z],show z H j = x j by simp [z,hj]]
+        exact h j _ (fun d => Law.bound _ hf)
+      rw [card_insert_of_notMem hj,Nat.cast_succ,add_mul,one_mul,add_comm]
+      exact (abs_sub_le _ _ _).trans (add_le_add hstep ih)
+  have hz : z univ = y := by funext i; simp [z]
+  simpa only [hz,card_univ] using bound univ
+
+/-- Mix two families of marginals on the specified coordinates. -/
+def hybrid (q : unitInterval) (x y : ∀ i, Law (A i)) (H : Finset I) : ∀ i, Law (A i) :=
+  fun i => if i ∈ H then FinDist.mixture q (y i) (x i) else x i
+
+omit [Fintype I] in
+theorem hybrid_cont (f : (∀ i, Law (A i)) → ∀ i, Law (A i)) (hf : Continuous f)
+    (H : Finset I) :
+    Continuous (fun z : unitInterval × (∀ i, Law (A i)) => hybrid z.1 (f z.2) z.2 H) := by
+  refine continuous_pi fun i => ?_
+  by_cases hi : i ∈ H
+  · have ind : IsInducing (Law.mass (T := A i)) := ⟨rfl⟩
+    refine ind.continuous_iff.mpr (continuous_pi fun d => ?_)
+    simp only [Function.comp_apply, hybrid, hi, ↓reduceIte, Law.mass, FinDist.mixture, FinDist.pmf]
+    have hq := continuous_subtype_val.comp
+      (continuous_fst (X := unitInterval) (Y := ∀ i, Law (A i)))
+    exact (hq.mul ((continuous_mass d).comp ((continuous_apply i).comp continuous_snd))).add
+      ((continuous_const.sub hq).mul ((continuous_mass d).comp
+        ((continuous_apply i).comp (hf.comp continuous_snd))))
+  simp only [hybrid,hi,↓reduceIte]
+  exact (continuous_apply i).comp (hf.comp continuous_snd)
+
+omit [Fintype I] in
+theorem hybrid_zero (x y : ∀ i, Law (A i)) (H : Finset I) : hybrid 0 x y H = x := by
+  funext i
+  apply mass_injective
+  funext d
+  by_cases hi : i ∈ H <;> simp [hybrid, hi, Law.mass, FinDist.mixture, FinDist.pmf]
+  rfl
+
+/-- Adding one coordinate to a mixture interpolates between the previous
+expectation and the expectation after fully replacing its marginal. -/
+theorem hybrid_step (q : unitInterval) (x y : ∀ i, Law (A i)) (H : Finset I) (j : I)
+    (hj : j ∉ H) (f : (∀ i, A i) → ℝ) :
+    Law.mean (FinDist.productD (hybrid q x y (insert j H))) f =
+      (1-q.val) * Law.mean (FinDist.productD (hybrid q x y H)) f +
+        q.val * (y j).mean (fun d =>
+          Law.mean (FinDist.productD (Function.update (hybrid q x y H) j (pointMass d))) f) := by
+  have same (i : I) (hi : i ≠ j) : hybrid q x y (insert j H) i = hybrid q x y H i := by
+    simp [hybrid,hi]
+  rw [mean_productD_replace j same, mean_productD_replace j
+    (x := hybrid q x y H) (y := hybrid q x y H) (fun _ _ => rfl)]
+  rw [show hybrid q x y (insert j H) j = FinDist.mixture q (y j) (x j) by simp [hybrid],
+    show hybrid q x y H j = x j by simp [hybrid,hj], Law.mean_eq_expect,
+    FinDist.expect_mixture, add_comm]
+  rfl
+
+end
+
+section
 open Filter Topology
 
 /-- Add weight `1 / (n + 1)` at the specified point. -/

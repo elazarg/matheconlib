@@ -7,11 +7,11 @@ module
 
 public import MathEconLib.GameTheory.Stochastic.Coalition
 public import MathEconLib.GameTheory.Stochastic.Index.Basic
-public import MathEconLib.GameTheory.Stochastic.Top.Perturbation
+public import MathEconLib.GameTheory.Stochastic.Occupation.Prices
 public import MathEconLib.Probability.Isolation
 
 /-!
-# From weighted losses to a safe occupation
+# Minimal departures, tilted profiles and punishment values
 
 Adapted for MathEconLib from [Schiffner (2026)](https://doi.org/10.5281/zenodo.25130585).
 -/
@@ -24,218 +24,11 @@ noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Game.Top
 open Finset Filter Topology Discounted Game.Occupation Index
 
-/-! The fixed-cutoff weighted loss follows from testing the minimal
-exiting sets of action changes at zero-hazard score equilibria. -/
-section
-open RareGroups
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
-
-/-- Primitive tests for converting a local index into safe frequencies. -/
-structure Tests (G : Game A) (m : S → I → ℝ) (c : I → ℝ) (C : Finset S) where
-  common : ∀ s ∈ C, m s = c
-  /-- Stage scores before the reward perturbation. -/
-  g : ∀ s, Score A s
-  cg : ∀ s ∈ C, Continuous (g s)
-  /-- Profile used to test each player's deviations. -/
-  tilt : ∀ s, Mix A s → I → Mix A s
-  continuous : ∀ s i, Continuous (fun x => tilt s x i)
-  own : ∀ s ∈ C, ∀ x i, tilt s x i i = x i
-  dominates : ∀ s ∈ C, ∀ x i d, (play i (tilt s x i) d).mean
-    (fun z => (G.move s z).mean fun t => m t i) - c i ≤ g s x i d
-  /-- Positive aggregation weights. -/
-  l : I → ℝ
-  pos : ∀ i, 0 < l i
-  /-- Common bound on the profile adjustments. -/
-  K : ℝ
-  nonneg : 0 ≤ K
-  bound : ∀ s ∈ C, ∀ x i, TiltBound G C x (tilt s x i) K
-  /-- Weighted contribution of a joint action to the departure test. -/
-  F : ∀ s, Mix A s → Joint A s → ℝ
-  cf : ∀ s ∈ C, ∀ a, Continuous (fun x => F s x a)
-  inactive : ∀ s ∈ C, ∀ x a, Esc G C s a = 0 → F s x a = 0
-  identity : ∀ s ∈ C, ∀ x,
-    (joint x).mean (F s x) = ∑ i, l i * (x i).mean (g s x i)
-
-namespace Tests
-variable (T : Tests G m c C)
-
-/-- Equilibria with zero probability of exit. -/
-def Z (s : S) : Set (Mix A s) :=
-  eqSet (T.g s) ∩ {x | hazard G C x = 0}
-
-/-- Strict weighted loss for each minimal group causing departure. -/
-def Negative : Prop :=
-  ∀ s ∈ C, ∀ x ∈ T.Z s, ∀ J ∈ groups (raw x) (Esc G C s),
-    Minimal (groups (raw x) (Esc G C s)) J →
-    (∀ v ∈ J, ∀ d, T.g s x v.1 d ≤ T.g s x v.1 v.2) →
-    coeff (raw x) (Esc G C s) (raw x) (T.F s x) J < 0
-
-theorem zero_weighted (s : S) (hs : s ∈ C) (x : Mix A s) (hx : x ∈ T.Z s) :
-    ∑ i, T.l i * (x i).mean (T.g s x i) = 0 := by
-  rw [← T.identity s hs x]
-  have h : (joint x).mean (Esc G C s) = 0 :=
-    (transition_mean (G := G) x (outside C)).symm.trans hx.2
-  have zero (z : Joint A s) (hz : 0 < (joint x).mass z) : T.F s x z = 0 := by
-    refine T.inactive s hs x z (le_antisymm ?_ (esc_nonneg _ _))
-    apply nonpos_of_mul_nonpos_right _ hz
-    exact (single_le_sum (f := fun a => (joint x).mass a * Esc G C s a)
-      (fun a _ => mul_nonneg ((joint x).pos _) (esc_nonneg _ _)) (mem_univ z)).trans_eq h
-  exact ((joint x).congr_support zero).trans ((joint x).const 0)
-
-theorem untilted (s : S) (hs : s ∈ C) (x : Mix A s) (hx : x ∈ T.Z s) (i : I) :
-    T.tilt s x i = x := by
-  classical
-  funext j
-  apply mass_injective
-  funext a
-  let f (z : A s j) : ℝ := if z = a then 1 else 0
-  have hb (z : Joint A s) : |f (z j)| ≤ 1 := by unfold f; split <;> norm_num
-  have h := T.bound s hs x i _ 1 zero_le_one hb
-  rw [hx.2,mul_zero,abs_nonpos_iff,sub_eq_zero,marginal _ j f,marginal _ j f] at h
-  simpa [f,Law.mean] using h
-
-variable [∀ s i, Nonempty (A s i)]
-
-theorem positive (hm : Converges G m) (s : S) (hs : s ∈ C)
-    (x : Mix A s) (hx : x ∈ eqSet (T.g s)) (i : I) :
-    0 ≤ T.l i * (x i).mean (T.g s x i) := by
-  obtain ⟨d,hd⟩ := (row_of_tendsto G i (hm i) s).2 (T.tilt s x i)
-  rw [T.common _ hs] at hd
-  exact mul_nonneg (T.pos i).le
-    ((sub_nonneg.mpr hd).trans ((T.dominates s hs x i d).trans ((eqSet_iff _ _).mp hx i d)))
-
-theorem safe (hm : Converges G m) (s : S) (hs : s ∈ C)
-    (x : Mix A s) (hx : x ∈ T.Z s) : Good G m C 0 s x := by
-  refine ⟨?_,hazard_closed (le_of_eq hx.2)⟩
-  intro i d
-  have upper : T.l i * (x i).mean (T.g s x i) ≤ 0 :=
-    (single_le_sum (f := fun j => T.l j * (x j).mean (T.g s x j))
-      (fun j _ => T.positive hm _ hs x hx.1 j) (mem_univ i)).trans_eq (T.zero_weighted _ hs x hx)
-  have hi := nonpos_of_mul_nonpos_right upper (T.pos i)
-  have h := (T.dominates s hs x i d).trans (((eqSet_iff _ _).mp hx.1 i d).trans hi)
-  rw [T.untilted _ hs x hx i] at h
-  rw [T.common _ hs,add_zero]
-  exact sub_nonpos.mp h
-
-/-- Product distribution model describing departures from this state. -/
-def model (s : S) (hs : s ∈ C) : Isolation.Model (A s) (Mix A s) where
-  x := raw
-  g := Esc G C s
-  F := T.F s
-  gap x v := univ.sup' univ_nonempty (T.g s x v.1) - T.g s x v.1 v.2
-  box := raw_box
-  pos := esc_nonneg _
-  inactive := T.inactive _ hs
-  cx i d := (continuous_mass d).comp (continuous_apply i)
-  cf := T.cf _ hs
-  cg v := by
-    have hc := (continuous_apply v.1).comp (T.cg _ hs)
-    exact (Continuous.finset_sup'_apply (f := fun d x => T.g s x v.1 d) univ_nonempty
-      (fun d _ => (continuous_apply d).comp hc)).sub ((continuous_apply v.2).comp hc)
-
-theorem tested (hn : T.Negative) (s : S) (hs : s ∈ C)
-    (x : Mix A s) (hx : x ∈ T.Z s) : (T.model s hs).Tested x := by
-  intro J hJ hmin hgap
-  refine hn _ hs x hx _ hJ hmin ?_
-  intro v hv d
-  exact (le_sup' (T.g s x v.1) (mem_univ d)).trans (sub_nonpos.mp (hgap v hv))
-
-theorem model_near (s : S) (hs : s ∈ C) {x : Mix A s} {a : ℝ}
-    (hx : Near (T.g s) x a) : (T.model s hs).Near x a := by
-  intro v hv
-  have hp := lt_of_le_of_ne (x v.1 |>.pos v.2) (Ne.symm hv)
-  exact sub_le_iff_le_add'.mpr (sup'_le _ _ (fun d _ => hx v.1 v.2 hp d))
-
-theorem zclosed (s : S) (hs : s ∈ C) : IsClosed (T.Z s) := by
-  have hc : Continuous (fun x : Mix A s => hazard G C x) := by
-    simp only [hazard,transition_mean]
-    exact continuous_joint_mean _
-  exact (isClosed_eqSet (T.cg s hs)).inter (isClosed_eq hc continuous_const)
-
-theorem identity' (s : S) (hs : s ∈ C) (x : Mix A s) :
-    (T.model s hs).excess x = ∑ i, T.l i * (x i).mean (T.g s x i) :=
-  T.identity s hs x
-
-theorem isolated (hm : Converges G m) (hn : T.Negative) (s : S) (hs : s ∈ C) :
-    Isolated (T.g s) (T.Z s) := by
-  refine ⟨Set.inter_subset_left,T.zclosed s hs,?_⟩
-  have near := (T.model s hs).isolation (T.zclosed s hs).isCompact (T.tested hn s hs)
-  rw [← isOpen_compl_iff,isOpen_iff_mem_nhds]
-  intro x hx
-  by_cases he : x ∈ eqSet (T.g s)
-  · have hz : x ∈ T.Z s := by_contra fun h => hx ⟨he,h⟩
-    refine mem_of_superset (near x hz) ?_
-    intro y hy hb
-    have br : Near (T.g s) y 0 := by
-      intro i d hd u
-      rw [add_zero]
-      exact hb.1 i d hd u
-    have pos : 0 ≤ (T.model s hs).excess y := by
-      rw [T.identity']
-      exact sum_nonneg fun i _ => T.positive hm s hs y hb.1 i
-    exact hb.2 ⟨hb.1,(hazard_prob s y).trans (hy (T.model_near s hs br) pos)⟩
-  exact mem_of_superset ((isClosed_eqSet (T.cg s hs)).isOpen_compl.mem_nhds he)
-    (fun _ hy h => hy h.1)
-
-theorem uniform_test (hn : T.Negative) :
-    ∃ a : ℝ, 0 < a ∧ ∀ s ∈ C, ∀ x ∈ T.Z s,
-      ∀ᶠ y in 𝓝 x, Near (T.g s) y a →
-        ∑ i, T.l i * (y i).mean (T.g s y i) ≤ -a * hazard G C y := by
-  have chooseA (s : S) : ∃ a : ℝ, 0 < a ∧
-      ∀ hs : s ∈ C, ∀ x ∈ T.Z s, (T.model s hs).Local x a := by
-    by_cases hs : s ∈ C
-    · obtain ⟨a,ha,ok⟩ := (T.model s hs).neighborhood (T.zclosed s hs).isCompact
-        (T.tested hn s hs)
-      exact ⟨a,ha,fun _ => ok⟩
-    exact ⟨1,one_pos,fun h => (hs h).elim⟩
-  choose a ha ok using chooseA
-  have ev : ∀ᶠ b : ℝ in 𝓝[>] 0, ∀ s, b ≤ a s :=
-    eventually_all.mpr fun s => nhdsWithin_le_nhds (ge_mem_nhds (ha s))
-  obtain ⟨b,hb,hb'⟩ := (ev.and self_mem_nhdsWithin).exists
-  refine ⟨b,hb',?_⟩
-  intro s hs x hx
-  have small := (T.model s hs).shrink (hb s) (ok s hs x hx)
-  filter_upwards [small] with y hy
-  intro n
-  rw [← T.identity' s hs,hazard_prob]
-  exact hy (T.model_near s hs n)
-
-theorem family (hm : Converges G m) (hn : T.Negative) :
-    ∃ F : Family G m c C, F.g = T.g ∧ F.Z = T.Z := by
-  obtain ⟨a,ha,ok⟩ := T.uniform_test hn
-  refine ⟨{
-    common := T.common
-    g := T.g
-    Z := T.Z
-    safe := T.safe hm
-    tilt := T.tilt
-    continuous := T.continuous
-    own := T.own
-    dominates := T.dominates
-    l := T.l
-    pos := T.pos
-    d := a
-    dpos := ha
-    a := a
-    apos := ha
-    K := T.K
-    nonneg := T.nonneg
-    localTest := fun s hs x hx =>
-      (ok s hs x hx).mono fun y hy => ⟨T.bound s hs y,hy⟩
-  },rfl,rfl⟩
-
-end Tests
-end
-
 /-! Identification of a minimal rare group with an actual coalition
 exit. Its signed coefficient is the expectation under the forced
 actions, with the original independent marginals elsewhere. -/
 section
 open RareGroups
-open scoped Classical
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
@@ -243,6 +36,7 @@ variable {s : S}
 
 theorem conditioned (x : Mix A s) (h : 0 < hazard G C x) :
     ∃ π : Law S, G.Exit C x (hazard G C x) π := by
+  classical
   let p := transition G x
   let f (t : S) := if t ∈ C then 0 else p.mass t
   have eq (t : S) : f t = p.mass t * outside C t := by
@@ -264,7 +58,8 @@ def team (x : Mix A s) (a : Joint A s) : Finset I :=
 
 theorem mem_changed (x : Mix A s) (a : Joint A s) (i : I) (d : A s i) :
     (⟨i,d⟩ : Σ j, A s j) ∈ changes (raw x) a ↔ i ∈ team x a ∧ a i = d := by
-  simp [changes,team,raw]
+  simp only [changes, raw, mem_image, Sigma.mk.injEq, ↓existsAndEq, heq_eq_eq, true_and,
+    team, mem_filter, mem_univ, and_congr_left_iff]
   intro _
   exact ⟨fun h => (mem_filter.mp h).2,fun h => mem_filter.mpr ⟨mem_univ _,h⟩⟩
 
@@ -334,6 +129,7 @@ end
 
 variable {x : Mix A s} {a : Joint A s}
 
+open Classical in
 theorem changed_minimal
     (hm : Minimal (groups (raw x) (Esc G C s)) (changes (raw x) a))
     {K : Finset I} (hk : K ⊆ team x a)
@@ -373,6 +169,7 @@ theorem minimal_coalition (hx : hazard G C x = 0)
   have eq := (changed_iff x a z).mp (changed_minimal hm hk.1 z h hz)
   exact hk.2 (eq.1 ▸ (team_subset x a z hk.1 hz).1)
 
+open Classical in
 theorem minimal_coeff
     (hm : Minimal (groups (raw x) (Esc G C s)) (changes (raw x) a))
     (F : Joint A s → ℝ) (hz : ∀ z, Esc G C s z = 0 → F z = 0) :
@@ -393,26 +190,6 @@ theorem minimal_coeff
     _ = _ := sum_filter_of_ne fun z _ hn => lt_of_le_of_ne (esc_nonneg _ _)
       (fun he => hn (by rw [hz z he.symm,mul_zero]))
 
-namespace Tests
-variable (T : Tests G m c C)
-
-/-- Strict loss is tested only on genuine minimal departures whose
-participating actions are best replies at the zero set. -/
-def Departures : Prop :=
-  ∀ s ∈ C, ∀ x ∈ T.Z s, ∀ (a : Joint A s) (H : Finset I) (q : ℝ) (π : Law S),
-    G.MinimalExit C x a H q π → (∀ i ∈ H, (x i).mass (a i) = 0) →
-    (∀ i ∈ H, ∀ d, T.g s x i d ≤ T.g s x i (a i)) →
-    (joint (force x a H)).mean (T.F s x) < 0
-
-theorem negative (h : T.Departures) : T.Negative := by
-  intro s hs x hx J hJ hm hn
-  obtain ⟨a,ha,rfl⟩ := mem_image.mp hJ
-  obtain ⟨q,π,hπ⟩ := minimal_coalition hx.2 (mem_filter.mp ha).2 hm
-  rw [minimal_coeff hm _ (T.inactive s hs x)]
-  exact h s hs x hx a (team x a) q π hπ (fun _ hi => (mem_filter.mp hi).2)
-    (fun i hi => hn ⟨i,a i⟩ ((mem_changed x a i _).mpr ⟨hi,rfl⟩))
-
-end Tests
 end
 
 /-! A fixed cutoff for tilting gives a bound on the change of any
@@ -424,30 +201,6 @@ section
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {C : Finset S} {s : S}
-
-omit [Fintype S] in
-theorem tilt_product (x y : Mix A s) {V B : ℝ}
-    (h : ∀ i, ∀ f : A s i → ℝ, (∀ a, |f a| ≤ B) → |(y i).mean f - (x i).mean f| ≤ V)
-    (f : Joint A s → ℝ) (hf : ∀ a, |f a| ≤ B) :
-    |(joint y).mean f - (joint x).mean f| ≤ Fintype.card I * V := by
-  let z (H : Finset I) : Mix A s := fun i => if i ∈ H then y i else x i
-  have bound (H : Finset I) :
-      |(joint (z H)).mean f - (joint x).mean f| ≤ H.card * V := by
-    induction H using Finset.induction_on with
-    | empty =>
-      have hz : z ∅ = x := by funext i; simp [z]
-      simp [hz]
-    | @insert j H hj ih =>
-      have he (k : I) (hk : k ≠ j) : z (insert j H) k = z H k := by simp [z,hk]
-      have hstep : |(joint (z (insert j H))).mean f - (joint (z H)).mean f| ≤ V := by
-        rw [disintegrate j,disintegrate j (z H)]
-        simp only [play_congr j he]
-        rw [show z (insert j H) j = y j by simp [z],show z H j = x j by simp [z,hj]]
-        exact h j _ (fun d => Law.bound _ hf)
-      rw [card_insert_of_notMem hj,Nat.cast_succ,add_mul,one_mul,add_comm]
-      exact (abs_sub_le _ _ _).trans (add_le_add hstep ih)
-  have hz : z univ = y := by funext i; simp [z]
-  simpa only [hz,card_univ] using bound univ
 
 /-- Each action with a nontrivial multiplier has conditional exit
 probability at least r. The resulting constant can depend on r. -/
@@ -504,69 +257,5 @@ theorem Floor.converges (hf : G.Floor m) (hc : G.Cap m) : Top.Converges G m := b
   rw [eq]
   exact t
 
-namespace Top.Family
-variable (F : Family G m c C)
-
-theorem solve (hf : G.Floor m) (hc : G.Cap m) (hn : C.Nonempty)
-    (stable : Robust C F.g F.Z) (compact : ∀ s ∈ C, IsCompact (F.Z s)) :
-    ∃ s ∈ C, G.Statewise s := by
-  obtain ⟨B,hB⟩ := F.bottom hn
-  obtain ⟨R⟩ := F.rows hB stable compact
-  obtain ⟨s,hs⟩ := hB.1
-  exact ⟨s,hB.2.1 hs,R.statewise (hf.converges hc) hc s hs⟩
-
-end Top.Family
 end MathEconLib.GameTheory.Stochastic.Game
-end
-
-/-! A nonzero local index at the fixed cutoff yields an implemented
-payoff in every bottom component. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Top.Family
-open Finset Filter Topology Discounted Game.Occupation Index
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C B : Finset S}
-
-variable (F : Family G m c C)
-
-theorem solved (hf : G.Floor m) (hc : G.Cap m) (hn : C.Nonempty)
-    (hg : ∀ s ∈ C, Continuous (F.g s))
-    (hz : ∀ s ∈ C, Isolated (F.g s) (F.Z s))
-    (hi : ∀ s ∈ C, ind (F.g s) (F.Z s) ≠ 0) :
-    ∃ s ∈ C, G.Statewise s :=
-  F.solve hf hc hn (robust C hg hz hi) (fun s hs => (hz s hs).2.1.isCompact)
-
-end MathEconLib.GameTheory.Stochastic.Game.Top.Family
-end
-
-/-! The top-level implication at a fixed positive cutoff. Starting with
-primitive score and tilt data, only the strict departure tests and
-nonvanishing indices remain as inputs from the geometric construction. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Top.Tests
-open Finset Filter Topology Discounted Game.Occupation Index
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {D : G.Data} {c : I → ℝ} {C B : Finset S}
-
-variable (T : Tests G D.m c C)
-
-theorem solved (hn : C.Nonempty) (hd : T.Departures)
-    (hi : ∀ s ∈ C, ind (T.g s) (T.Z s) ≠ 0) : ∃ s ∈ C, G.Statewise s := by
-  have hm := D.floors.converges D.caps
-  have neg := T.negative hd
-  obtain ⟨F,hg,hz⟩ := T.family hm neg
-  exact F.solved D.floors D.caps hn (by rw [hg]; exact T.cg)
-    (by rw [hg,hz]; exact T.isolated hm neg) (by rw [hg,hz]; exact hi)
-
-theorem exclusion (hn : C.Nonempty) (ha : ∀ s ∈ C, ¬ G.Statewise s)
-    (hd : T.Departures) : ∃ s ∈ C, ind (T.g s) (T.Z s) = 0 := by
-  by_contra! hi
-  obtain ⟨s,hs,h⟩ := T.solved hn hd hi
-  exact ha s hs h
-
-end MathEconLib.GameTheory.Stochastic.Game.Top.Tests
 end

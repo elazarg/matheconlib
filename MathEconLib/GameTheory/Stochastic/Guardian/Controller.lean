@@ -33,62 +33,14 @@ variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A
 namespace Frame
 variable (R : Frame A s)
 
-/-- Existence for each small relaxation of the constraints. -/
-theorem relaxed (best : ∀ z : Mix A s, ∃ d, 0 ≤ (play R.k z d).mean R.g)
-    {u : ℝ} (hu : 0 < u) (exc : ∀ d ∉ R.D, R.g (Function.update R.a R.k d) < -u) :
-    ∃ x : Mix A s, Internal R.k R.D x ∧ Protect R.a R.k x R.g u := by
-  let B := ∑ a, |R.g a|
-  have hB : 0 ≤ B := sum_nonneg fun _ _ => abs_nonneg _
-  have hb (a) : |R.g a| ≤ B :=
-    single_le_sum (f := fun z => |R.g z|) (fun _ _ => abs_nonneg _) (mem_univ a)
-  obtain ⟨q,hq⟩ := small_rate I B hu
-  obtain ⟨x,hx⟩ := eqSet_nonempty (R.game_cont q u R.g)
-  have close : R.Close q u R.g x := fun H j d =>
-    (hybrid_bound q _ x H j d _ B hB hb).trans (by linarith only [hu,hq])
-  have hi := R.internal hu hx best exc close
-  have sm : (joint (baseline R.a R.k x)).mean R.g < q.p * (u/2) := by
-    rw [R.neutral hi]
-    exact mul_pos q.pos (by positivity)
-  exact ⟨x,hi,R.protective hu hx hi close sm best⟩
-
 theorem feasible (best : ∀ z : Mix A s, ∃ d, 0 ≤ (play R.k z d).mean R.g)
     (exc : ∀ d ∉ R.D, R.g (Function.update R.a R.k d) < 0) :
     ∃ x : Mix A s, Internal R.k R.D x ∧ Protect R.a R.k x R.g 0 := by
   by_contra hn
-  let P (u : ℝ) (x : Mix A s) := Internal R.k R.D x → ¬ Protect R.a R.k x R.g u
-  have ev : ∀ᶠ u in 𝓝 (0 : ℝ), ∀ x ∈ (Set.univ : Set (Mix A s)), P u x := by
-    refine isCompact_univ.eventually_forall_of_forall_eventually (P := P) ?_
-    intro x _
-    by_cases hi : Internal R.k R.D x
-    · have hp : ¬ Protect R.a R.k x R.g 0 := fun h => hn ⟨x,hi,h⟩
-      unfold Protect at hp
-      push Not at hp
-      obtain ⟨j,hj,d,hd⟩ := hp
-      have cont : Continuous (fun z : ℝ × Mix A s =>
-          (play j (baseline R.a R.k z.2) d).mean R.g + z.1) :=
-        ((continuous_play_mean j _ d).comp ((baseline_cont R.a R.k).comp continuous_snd)).add
-          continuous_fst
-      have h := cont.continuousAt (x := (0,x))
-      filter_upwards [h.eventually (gt_mem_nhds (by simpa using hd))] with z hz _ hh
-      exact (hh _ hj d).not_gt (by linarith only [hz])
-    unfold Internal at hi
-    push Not at hi
-    obtain ⟨d,hp,hd⟩ := hi
-    have h := ((continuous_mass d).comp ((continuous_apply R.k).comp
-      (continuous_snd (X := ℝ) (Y := Mix A s)))).continuousAt (x := (0,x))
-    filter_upwards [h.eventually (lt_mem_nhds hp)] with z hz hi'
-    exact (hd (hi' d hz)).elim
-  have outside : ∀ᶠ n in atTop, ∀ d ∉ R.D,
-      R.g (Function.update R.a R.k d) < -scale n := by
-    refine eventually_all.mpr fun d => ?_
-    by_cases hd : d ∈ R.D
-    · exact Eventually.of_forall fun _ h => (h hd).elim
-    exact (scale_limit.neg.eventually
-      (lt_mem_nhds (show R.g (Function.update R.a R.k d) < -(0 : ℝ)
-        by simpa using exc d hd))).mono fun _ h _ => h
-  obtain ⟨n,h1,h2⟩ := (outside.and (scale_limit.eventually ev)).exists
-  obtain ⟨x,hi,hp⟩ := R.relaxed best (scale_pos n) h1
-  exact h2 x (Set.mem_univ _) hi hp
+  obtain ⟨_,_,δ,hδ,_,sel⟩ := R.select exc (fun _ _ => False)
+    (fun x hi hp => (hn ⟨x,hi,hp⟩).elim)
+  obtain ⟨_,_,absurd,_⟩ := sel R.g best (fun _ => by rw [sub_self,abs_zero]; exact hδ.le)
+  exact absurd
 
 end Frame
 
@@ -127,38 +79,26 @@ theorem one_change {j : I} (r : A s j) (x : Mix A s) (f : Joint A s → ℝ)
     (strict : ∀ d, d ≠ r → (play j x d).mean f < 0)
     (low : (joint x).mean f ≤ 0) :
     ∀ i, i ≠ j → ∀ d, 0 ≤ (play i x d).mean f := by
-  have out : ∀ᶠ n in atTop, ∀ b : A s j, b ≠ r → (play j x b).mean f < -scale n := by
-    refine eventually_all.mpr fun b => ?_
-    by_cases h : b = r
-    · exact Eventually.of_forall fun _ h' => (h' h).elim
-    exact (scale_limit.neg.eventually
-      (lt_mem_nhds (show (play j x b).mean f < -(0 : ℝ)
-        by simpa using strict b h))).mono fun _ hh _ => hh
-  obtain ⟨n,hn⟩ := out.exists
-  let B := ∑ a, |f a|
-  have hB : 0 ≤ B := sum_nonneg fun _ _ => abs_nonneg _
-  have hb (a) : |f a| ≤ B :=
-    single_le_sum (f := fun z => |f z|) (fun _ _ => abs_nonneg _) (mem_univ a)
-  obtain ⟨q,hq⟩ := small_rate I B (scale_pos n)
   intro i hi d
-  let y := Function.update x i (pointMass d)
-  let z := hybrid q x y (insert i ∅)
-  obtain ⟨b,hb'⟩ := best z
-  have he : b = r := by
-    by_contra hn'
-    have h : (play j z b).mean f - (play j x b).mean f ≤ scale n / 8 :=
-      le_of_abs_le ((hybrid_bound q x y _ j b f B hB hb).trans hq)
-    linarith only [hn b hn',h,hb',scale_pos n]
-  have hz : z j = pointMass b := by simp [z,hybrid,Ne.symm hi,he,fix]
-  have hzero : hybrid q x y ∅ = x := by funext l; simp [hybrid]
-  have hh : 0 ≤ (joint z).mean f := by
-    unfold play at hb'
-    rwa [← hz,Function.update_eq_self] at hb'
-  unfold z at hh
-  rw [hybrid_step q x y ∅ i (notMem_empty _),hzero,
-    show y i = pointMass d from Function.update_self _ _ _,pointMass_mean] at hh
-  apply nonneg_of_mul_nonneg_right _ q.pos
-  linarith only [hh,mul_nonpos_of_nonneg_of_nonpos (sub_nonneg.mpr q.upper) low]
+  let a := Function.update (fun l => ((x l).some_mass.choose : A s l)) i d
+  let z := tremble x a {i}
+  have near : ∀ᶠ n in atTop, ∀ b : A s j, b ≠ r → (play j (z n) b).mean f < 0 := by
+    refine eventually_all.mpr fun b => eventually_all.mpr fun hb => ?_
+    exact (((continuous_play_mean j f b).tendsto x).comp
+      (tremble_limit x a {i})).eventually (gt_mem_nhds (strict b hb))
+  obtain ⟨n,hn⟩ := near.exists
+  obtain ⟨b,hb⟩ := best (z n)
+  have he : b = r := by_contra fun h => hb.not_gt (hn b h)
+  have hz : z n j = pointMass b := by simp [z,tremble,Ne.symm hi,he,fix]
+  unfold play at hb
+  rw [← hz,Function.update_eq_self] at hb
+  have eq (y : Mix A s) : tremble y a ∅ n = y := by funext l; simp [tremble]
+  unfold z at hb
+  rw [← insert_empty_eq i,tremble_split _ _ _ _ _ (notMem_empty _) _,eq,eq,
+    force_one,show a i = d from Function.update_self _ _ _] at hb
+  apply nonneg_of_mul_nonneg_right _ (show (0 : ℝ) < 1 / (n + 1 : ℝ) by positivity)
+  exact hb.trans (add_le_of_nonpos_left (mul_nonpos_of_nonneg_of_nonpos
+    (show (0 : ℝ) ≤ n / (n + 1 : ℝ) by positivity) low))
 
 variable [Fintype S] [∀ s i, Nonempty (A s i)]
 variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ}
@@ -185,7 +125,6 @@ whenever its owner is tight, every corner containing that action preserves
 the owner's tight coordinate. Every noncontroller action survives. -/
 section
 open Finset Filter Topology Discounted Game.Occupation Game.Top Index
-open scoped Classical
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {s : S}
 variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
@@ -197,6 +136,7 @@ def tight (m : S → I → ℝ) (c : I → ℝ) (s : S) := univ.filter (fun i =>
 /-- Only this player can have more than one action in the rectangle. -/
 def Controls (M : ∀ i, Finset (A s i)) (k : I) := ∀ j, j ≠ k → ¬ 1 < (M j).card
 
+open Classical in
 /-- Restriction of the menu at a tight controller. -/
 def cut (G : Game A) (m : S → I → ℝ) (c : I → ℝ) (s : S) (M : ∀ i, Finset (A s i))
     (i : I) : Finset (A s i) :=
@@ -236,6 +176,7 @@ theorem Controls.corner (h : Controls M k) (ha : ∀ i, a i ∈ M i)
 
 theorem Controls.baseline_eq (h : Controls M k) (ha : ∀ i, a i ∈ M i)
     (hx : x ∈ rectangle M) : baseline a k x = x := by
+  classical
   funext j
   by_cases hj : j = k
   · subst j
@@ -303,9 +244,11 @@ theorem noncontroller (hm : Converges G m) (h : Controls M k) (ha : ∀ i, a i �
 
 theorem full (hm : Converges G m) (h : Controls M k) (j : I) (hj : j ≠ k) :
     cut G m c s M j = M j := by
+  classical
   refine filter_true_of_mem fun d _ ht a ha _ => R.noncontroller hm h ha j hj ht
 
 theorem retained (hm : Converges G m) (i : I) : (cut G m c s M i).Nonempty := by
+  classical
   obtain ⟨k,h⟩ := R.controller i
   by_cases hi : i = k
   · subst i
@@ -336,6 +279,7 @@ theorem omitted (h : Controls M k) (ha : ∀ i, a i ∈ M i) (d : A s k) (hd : d
 theorem protect (hm : Converges G m) (h : Controls M k) (ha : ∀ i, a i ∈ M i)
     (ht : m s k = c k) :
     ∃ x ∈ rectangle (cut G m c s M), Protect a k x (reference G m c s k) 0 := by
+  classical
   have keep (d) (hd : d ∈ cut G m c s M k) :
       reference G m c s k (Function.update a k d) = 0 :=
     (mem_filter.mp hd).2 ht _ (own_corner ha (mem_filter.mp hd).1) (Function.update_self _ _ _)
@@ -368,7 +312,6 @@ under the union of the retained arcs. A bottom class of that graph
 keeps the original number of disjoint rows at every surviving state. -/
 section
 open Finset Filter Topology Discounted Game.Occupation Game.Top Index
-open scoped Classical
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {s t : S}
 variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
@@ -377,6 +320,7 @@ variable {M : ∀ i, Finset (A s i)} {x : Mix A s} {a : Joint A s}
 /-- A finite collection of action rectangles at each state. -/
 abbrev Menu (A : S → I → Type) := ∀ s, Finset (∀ i, Finset (A s i))
 
+open Classical in
 /-- Apply the controller restriction to the menu. -/
 def trim (G : Game A) (m : S → I → ℝ) (c : I → ℝ) (J : Menu A) : Menu A :=
   fun s => (J s).image (cut G m c s)
@@ -414,6 +358,7 @@ structure Pruned (G : Game A) (m : S → I → ℝ) (c : I → ℝ) (C : Finset 
 theorem Contact.target (R : Contact G m c C s M)
     (ha : ∀ i, a i ∈ cut G m c s M i) (ht : 0 < (G.move s a).mass t) :
     t ∈ C ∧ tight m c s ⊆ tight m c t := by
+  classical
   have hc : ∀ i, a i ∈ M i := fun i => (mem_filter.mp (ha i)).1
   refine ⟨R.stay a hc t ht,?_⟩
   intro i hi
@@ -422,6 +367,7 @@ theorem Contact.target (R : Contact G m c C s M)
   exact mem_filter.mpr ⟨mem_univ _,(G.move s a).at_ceiling hh
     (fun u hu => R.box u (R.stay a hc u hu) i) t ht⟩
 
+open Classical in
 theorem cut_sub : rectangle (cut G m c s M) ⊆ rectangle M :=
   fun _ hx i d hd => (mem_filter.mp (hx i d hd)).1
 
@@ -432,11 +378,13 @@ include L
 
 theorem target (hs : s ∈ C) (h : Arc G (trim G m c J) s t) :
     t ∈ C ∧ tight m c s ⊆ tight m c t := by
+  classical
   obtain ⟨M,hM,a,ha,ht⟩ := h
   obtain ⟨N,hN,rfl⟩ := mem_image.mp hM
   exact (L.contact _ hs N hN).target ha ht
 
 theorem disjoint (hs : s ∈ C) : Separate (trim G m c J) s := by
+  classical
   intro M hM N hN hne
   obtain ⟨P,hP,rfl⟩ := mem_image.mp hM
   obtain ⟨Q,hQ,rfl⟩ := mem_image.mp hN
@@ -445,6 +393,7 @@ theorem disjoint (hs : s ∈ C) : Separate (trim G m c J) s := by
 variable [∀ s i, Nonempty (A s i)]
 
 theorem count (hm : Converges G m) (hs : s ∈ C) : (trim G m c J s).card = (J s).card := by
+  classical
   refine card_image_of_injOn ?_
   intro M hM N hN he
   by_contra hn
@@ -455,6 +404,7 @@ theorem count (hm : Converges G m) (hs : s ∈ C) : (trim G m c J s).card = (J s
   exact Set.disjoint_left.mp (L.separate _ hs M hM N hN hn) (cut_sub hp) (cut_sub hq)
 
 theorem prune (hm : Converges G m) : ∃ B H, Pruned G m c C J B H := by
+  classical
   obtain ⟨r,hr,hmax⟩ := exists_max_image C (fun s => (tight m c s).card) L.ne
   let H := tight m c r
   let P := C.filter fun s => tight m c s = H

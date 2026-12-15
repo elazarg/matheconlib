@@ -124,14 +124,14 @@ theorem neutral (hc : ∀ t ∈ C, m t = c) {x : Mix A s} (hx : Internal R.k R.D
   exact ((transition G _).congr_support
     (fun t ht => congrFun (hc t (R.stays hx t ht)) i)).trans (Law.const _ _)
 
-theorem good (hc : ∀ t ∈ C, m t = c) (hs : s ∈ C)
+theorem good (hc : ∀ t ∈ C, m t = c)
     {x : Mix A s} (hx : Internal R.k R.D x)
     (h : ∀ j, j ≠ R.k → ∀ d, d ≠ R.a j →
         (play j (baseline R.a R.k x) d).mean (reference G m c s j) < 0) :
-    Good G m C 0 s (baseline R.a R.k x) := by
-  refine ⟨?_,R.stays hx⟩
+    G.Admits m c 0 C (baseline R.a R.k x) := by
+  refine ⟨R.stays hx,?_⟩
   intro j d
-  rw [hc _ hs,add_zero]
+  rw [add_zero]
   suffices hh : (play j (baseline R.a R.k x) d).mean (reference G m c s j) ≤ 0 by
     unfold reference at hh
     rw [Law.sub,Law.const] at hh
@@ -148,170 +148,7 @@ theorem good (hc : ∀ t ∈ C, m t = c) (hs : s ∈ C)
   · rw [hd,unchanged _ _ _ hj,R.neutral hc hx]
   exact (h _ hj d hd).le
 
-theorem margin :
-    ∃ u : ℝ, 0 < u ∧
-      (∀ d ∉ R.D, reference G m c s R.k (Function.update R.a R.k d) < -u) ∧
-      ∀ x : Mix A s, Internal R.k R.D x →
-        Protect R.a R.k x (reference G m c s R.k) u →
-        ∀ j, j ≠ R.k → ∀ d, d ≠ R.a j →
-          (play j (baseline R.a R.k x) d).mean (reference G m c s j) < -u := by
-  have first : ∀ᶠ n in atTop, ∀ d ∉ R.D,
-      reference G m c s R.k (Function.update R.a R.k d) < -scale n := by
-    refine eventually_all.mpr fun d => ?_
-    by_cases hd : d ∈ R.D
-    · exact Eventually.of_forall fun _ h => (h hd).elim
-    exact (scale_limit.neg.eventually
-      (lt_mem_nhds (show reference G m c s R.k (Function.update R.a R.k d) < -(0 : ℝ)
-        by simpa using R.excluded d hd))).mono fun _ h _ => h
-  have other : ∀ᶠ n in atTop, ∀ x : Mix A s, Internal R.k R.D x →
-      Protect R.a R.k x (reference G m c s R.k) (scale n) →
-      ∀ j, j ≠ R.k → ∀ d, d ≠ R.a j →
-        (play j (baseline R.a R.k x) d).mean (reference G m c s j) < -scale n := by
-    let cond (u : ℝ) (x : Mix A s) :=
-      Internal R.k R.D x → Protect R.a R.k x (reference G m c s R.k) u →
-      ∀ j, j ≠ R.k → ∀ d, d ≠ R.a j →
-        (play j (baseline R.a R.k x) d).mean (reference G m c s j) < -u
-    have hc (j : I) (d : A s j) (i : I) :
-        Continuous (fun z : ℝ × Mix A s => (play j (baseline R.a R.k z.2) d).mean
-          (reference G m c s i) + z.1) :=
-      ((continuous_play_mean j _ d).comp ((baseline_cont R.a R.k).comp continuous_snd)).add
-        continuous_fst
-    have ev : ∀ᶠ u in 𝓝 (0 : ℝ), ∀ x ∈ (Set.univ : Set (Mix A s)), cond u x := by
-      refine isCompact_univ.eventually_forall_of_forall_eventually (P := cond) ?_
-      intro x _
-      by_cases hi : Internal R.k R.D x
-      · by_cases hp : Protect R.a R.k x (reference G m c s R.k) 0
-        · have hh : ∀ᶠ z : ℝ × Mix A s in 𝓝 (0,x), ∀ j, ∀ d : A s j,
-              j ≠ R.k → d ≠ R.a j →
-              (play j (baseline R.a R.k z.2) d).mean (reference G m c s j) < -z.1 := by
-            refine eventually_all.mpr fun j => eventually_all.mpr fun d => ?_
-            by_cases hj : j ≠ R.k ∧ d ≠ R.a j
-            · have h := (hc j d j).continuousAt (x := (0,x))
-              filter_upwards [h.eventually (gt_mem_nhds
-                (by simpa using R.strict x hi hp j hj.1 d hj.2))] with z hz _ _
-              linarith only [hz]
-            exact Eventually.of_forall fun _ h h' => (hj ⟨h,h'⟩).elim
-          exact hh.mono fun _ h _ _ j hj d hd => h j d hj hd
-        unfold Protect at hp
-        push Not at hp
-        obtain ⟨j,hj,d,hd⟩ := hp
-        have h := (hc j d R.k).continuousAt (x := (0,x))
-        filter_upwards [h.eventually (gt_mem_nhds (by simpa using hd))] with z hz _ hh
-        exact ((hh _ hj d).not_gt (by linarith only [hz])).elim
-      unfold Internal at hi
-      push Not at hi
-      obtain ⟨d,hp,hd⟩ := hi
-      have h := ((continuous_mass d).comp ((continuous_apply R.k).comp
-        (continuous_snd (X := ℝ) (Y := Mix A s)))).continuousAt (x := (0,x))
-      filter_upwards [h.eventually (lt_mem_nhds hp)] with z hz hi'
-      exact (hd (hi' d hz)).elim
-    exact (scale_limit.eventually ev).mono fun n h x => h x (Set.mem_univ _)
-  obtain ⟨n,h1,h2⟩ := (first.and other).exists
-  exact ⟨scale n,scale_pos n,h1,h2⟩
-
 end Row
-end
-
-/-! Compare a product of small independent changes to the unperturbed
-row. The estimates hold for every subset of changes already applied. -/
-section
-open Finset Filter Topology Discounted Game.Occupation Game.Top Index
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S} {s : S}
-
-/-- Admissible mixing rate. -/
-structure Rate where
-  /-- Probability used in the mixture. -/
-  p : ℝ
-  pos : 0 < p
-  upper : p ≤ 1
-
-variable (q : Rate)
-
-section
-variable {T : Type} [Fintype T]
-/-- Mix two distributions at the specified rate. -/
-def mix (x y : Law T) : Law T :=
-  FinDist.mixture ⟨q.p, q.pos.le, q.upper⟩ y x
-
-theorem mix_mean (x y : Law T) (f : T → ℝ) :
-    (mix q x y).mean f = (1 - q.p) * x.mean f + q.p * y.mean f := by
-  rw [mix, Law.mean_eq_expect, FinDist.expect_mixture, add_comm]
-  rfl
-end
-
-section
-omit [Fintype S]
-
-/-- Use the alternative mixed choices for the indicated players. -/
-def hybrid (x y : Mix A s) (H : Finset I) : Mix A s :=
-  fun i => if i ∈ H then mix q (x i) (y i) else x i
-
-omit [Fintype I] in
-theorem hybrid_cont (f : Mix A s → Mix A s) (hf : Continuous f) (H : Finset I) :
-    Continuous (fun x => hybrid q (f x) x H) := by
-  refine continuous_pi fun i => ?_
-  by_cases hi : i ∈ H
-  · have ind : IsInducing (Law.mass (T := A s i)) := ⟨rfl⟩
-    refine ind.continuous_iff.mpr (continuous_pi fun d => ?_)
-    simp only [Function.comp_apply, hybrid, hi, ↓reduceIte, mix, Law.mass,
-      FinDist.mixture, FinDist.pmf]
-    exact (continuous_const.mul ((continuous_mass d).comp (continuous_apply i))).add
-      (continuous_const.mul ((continuous_mass d).comp ((continuous_apply i).comp hf)))
-  simp only [hybrid,hi,↓reduceIte]
-  exact (continuous_apply i).comp hf
-
-theorem hybrid_step (x y : Mix A s) (H : Finset I) (j : I) (hj : j ∉ H) (f : Joint A s → ℝ) :
-    (joint (hybrid q x y (insert j H))).mean f =
-      (1-q.p) * (joint (hybrid q x y H)).mean f +
-        q.p * (y j).mean (fun d => (play j (hybrid q x y H) d).mean f) := by
-  have same (i : I) (hi : i ≠ j) : hybrid q x y (insert j H) i = hybrid q x y H i := by
-    simp [hybrid,hi]
-  rw [disintegrate j,disintegrate j (hybrid q x y H)]
-  simp only [play_congr j same]
-  rw [show hybrid q x y (insert j H) j = mix q (x j) (y j) by simp [hybrid],
-    show hybrid q x y H j = x j by simp [hybrid,hj],mix_mean]
-
-theorem hybrid_bound (x y : Mix A s) (H : Finset I) (j : I) (d : A s j)
-    (f : Joint A s → ℝ) (B : ℝ) (hB : 0 ≤ B) (hf : ∀ a, |f a| ≤ B) :
-    |(play j (hybrid q x y H) d).mean f - (play j x d).mean f| ≤
-      Fintype.card I * (q.p * (2*B)) := by
-  unfold play
-  refine tilt_product _ _ ?_ f hf
-  intro i g hg
-  by_cases he : i = j
-  · subst i
-    rw [Function.update_self,Function.update_self,sub_self,abs_zero]
-    exact mul_nonneg q.pos.le (by positivity)
-  rw [Function.update_of_ne he,Function.update_of_ne he]
-  unfold hybrid
-  split
-  · rw [mix_mean,show (1-q.p) * (x i).mean g + q.p * (y i).mean g - (x i).mean g =
-        q.p * ((y i).mean g - (x i).mean g) by ring,abs_mul,abs_of_pos q.pos]
-    exact mul_le_mul_of_nonneg_left ((abs_sub _ _).trans
-      (by linarith only [(y i).bound hg,(x i).bound hg])) q.pos.le
-  rw [sub_self,abs_zero]
-  exact mul_nonneg q.pos.le (by positivity)
-
-theorem hybrid_close (x y : Mix A s) (H : Finset I) (j : I) (d : A s j)
-    {f g : Joint A s → ℝ} {B δ : ℝ} (hB : 0 ≤ B) (hg : ∀ a, |g a| ≤ B)
-    (h : ∀ a, |f a - g a| ≤ δ) :
-    |(play j (hybrid q x y H) d).mean f - (play j x d).mean g| ≤
-      δ + Fintype.card I * (q.p * (2*B)) := by
-  exact (abs_sub_le _ _ _).trans
-    (add_le_add (mean_dist _ h) (hybrid_bound q x y H j d _ B hB hg))
-
-end
-
-theorem small_rate (I : Type) [Fintype I] (B : ℝ) {u : ℝ} (hu : 0 < u) :
-    ∃ q : Rate, Fintype.card I * (q.p * (2*B)) ≤ u / 8 := by
-  have tend : Tendsto (fun n => (Fintype.card I : ℝ) * (scale n * (2*B))) atTop (𝓝 0) := by
-    simpa using (scale_limit.mul_const (2*B)).const_mul (Fintype.card I : ℝ)
-  obtain ⟨n,h,h'⟩ := ((tend.eventually (ge_mem_nhds (by positivity : 0 < u/8))).and
-    (scale_limit.eventually (ge_mem_nhds zero_lt_one))).exists
-  exact ⟨⟨scale n,scale_pos n,h'⟩,h⟩
 end
 
 /-! A controller maximizes a perturbed reward against independent
@@ -319,7 +156,6 @@ admixtures of the opponents' choices. The opponents seek a violation
 of the protective inequality, paying a fixed charge for each alternative. -/
 section
 open Finset Filter Topology Discounted Game.Occupation Game.Top Index
-open scoped Classical
 variable {I S : Type} [Fintype I] [DecidableEq I]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {s : S}
@@ -337,11 +173,12 @@ structure Frame (A : S → I → Type) [∀ t i, Fintype (A t i)] (s : S) where
   neutral : ∀ {x : Mix A s}, Internal k D x → (joint (baseline a k x)).mean g = 0
 
 namespace Frame
-variable (R : Frame A s) (q : Rate) (u : ℝ) (f : Joint A s → ℝ)
+variable (R : Frame A s) (q : unitInterval) (u : ℝ) (f : Joint A s → ℝ)
 
 /-- Hybrid mixed choices for a specified subset. -/
 def Y (x : Mix A s) (H : Finset I) := hybrid q (baseline R.a R.k x) x H
 
+open Classical in
 /-- Auxiliary stage game for implementing the row. -/
 def game : Score A s := fun x j d =>
   if j = R.k then (play j (R.Y q x (univ.erase R.k)) d).mean f
@@ -353,7 +190,8 @@ theorem game_cont : Continuous (R.game q u f) := by
   by_cases hj : j = R.k
   · simp only [game,hj,↓reduceIte]
     exact (continuous_play_mean _ _ _).comp
-      (hybrid_cont q _ (baseline_cont R.a R.k) (univ.erase R.k))
+      ((hybrid_cont _ (baseline_cont R.a R.k) (univ.erase R.k)).comp
+        (continuous_const.prodMk continuous_id))
   by_cases hd : d = R.a j
   · simp only [game,hj,hd,↓reduceIte]
     exact continuous_const
@@ -362,7 +200,7 @@ theorem game_cont : Continuous (R.game q u f) := by
 
 variable {q u f} {x : Mix A s}
 /-- The hybrid profiles preserve all deviation scores up to the tolerance. -/
-def Close (q : Rate) (u : ℝ) (f : Joint A s → ℝ) (x : Mix A s) :=
+def Close (q : unitInterval) (u : ℝ) (f : Joint A s → ℝ) (x : Mix A s) :=
   ∀ (H : Finset I) (j : I) (d : A s j),
     |(play j (R.Y q x H) d).mean f -
       (play j (baseline R.a R.k x) d).mean R.g| ≤ u/4
@@ -430,16 +268,17 @@ theorem reduction (hu : 0 < u)
         unfold play
         rw [← hj0,Function.update_eq_self]
       exact (R.penalty hx hi close H j ne hj d hd h).trans (by linarith)
-    rw [Y,hybrid_step _ _ _ _ j hj]
+    rw [Y,joint,hybrid_step _ _ _ _ j hj]
     apply le_trans _ (ih (fun h => hk (mem_insert_of_mem h)))
-    have hh := mul_le_mul_of_nonneg_left cmp q.pos.le
-    unfold Y at hh ⊢
+    have hh := mul_le_mul_of_nonneg_left cmp q.2.1
+    unfold Y play joint at hh
+    unfold Y joint
     linarith only [hh]
 
 theorem protective (hu : 0 < u)
     (hx : x ∈ eqSet (R.game q u f)) (hi : Internal R.k R.D x)
     (close : R.Close q u f x)
-    (small : (joint (baseline R.a R.k x)).mean f < q.p * (u / 2))
+    (small : (joint (baseline R.a R.k x)).mean f < q.val * (u / 2))
     (h : ∀ z : Mix A s, ∃ d, 0 ≤ (play R.k z d).mean f) :
     Protect R.a R.k x R.g u := by
   intro j hj d
@@ -460,11 +299,85 @@ theorem protective (hu : 0 < u)
     intro a ha
     exact R.penalty hx hi close H j hj hj' a ha (fun e => hp (e ▸ ha))
   have low := (R.controller hx h).1
-  rw [← he,Y,hybrid_step _ _ _ _ j hj'] at low
-  have step := mul_le_mul_of_nonneg_left cmp q.pos.le
+  rw [← he,Y,joint,hybrid_step _ _ _ _ j hj'] at low
+  have step := mul_le_mul_of_nonneg_left cmp q.2.1
   have le := R.reduction hu hx hi close H hk
-  unfold Y at step le
+  unfold Y play joint at step
+  unfold Y joint at le
+  unfold joint at small
   linarith only [step,low,small,le]
+
+/-- Choose a controller mix with a nonnegative perturbed reward. It can also
+satisfy any open condition shared by all exactly protective mixes. -/
+theorem select [∀ s i, Nonempty (A s i)] (exc : ∀ d ∉ R.D, R.g (Function.update R.a R.k d) < 0)
+    (P : ℝ → Mix A s → Prop)
+    (localP : ∀ x, Internal R.k R.D x → Protect R.a R.k x R.g 0 →
+      ∀ᶠ z : ℝ × Mix A s in 𝓝 (0, x), P z.1 z.2) :
+    ∃ u : ℝ, 0 < u ∧ ∃ δ : ℝ, 0 < δ ∧ δ ≤ u / 8 ∧ ∀ f : Joint A s → ℝ,
+      (∀ z, ∃ d, 0 ≤ (play R.k z d).mean f) → (∀ a, |f a - R.g a| ≤ δ) →
+      ∃ x : Mix A s, Internal R.k R.D x ∧ P u x ∧ 0 ≤ (joint (baseline R.a R.k x)).mean f := by
+  have outside : ∀ᶠ u in 𝓝 (0 : ℝ), ∀ d ∉ R.D, R.g (Function.update R.a R.k d) < -u := by
+    refine eventually_all.mpr fun d => eventually_all.mpr fun hd => ?_
+    exact continuous_neg.continuousAt.eventually (lt_mem_nhds (by simpa using exc d hd))
+  let Q (u : ℝ) (x : Mix A s) := Internal R.k R.D x → Protect R.a R.k x R.g u → P u x
+  have ev : ∀ᶠ u in 𝓝 (0 : ℝ), ∀ x ∈ Set.univ, Q u x := by
+    refine isCompact_univ.eventually_forall_of_forall_eventually (P := Q) ?_
+    intro x _
+    by_cases hi : Internal R.k R.D x
+    · by_cases hp : Protect R.a R.k x R.g 0
+      · exact (localP x hi hp).mono fun _ hz _ _ => hz
+      unfold Protect at hp
+      push Not at hp
+      obtain ⟨j,hj,d,hd⟩ := hp
+      have hc : Continuous (fun z : ℝ × Mix A s =>
+          (play j (baseline R.a R.k z.2) d).mean R.g + z.1) :=
+        ((continuous_play_mean j _ d).comp ((baseline_cont R.a R.k).comp continuous_snd)).add
+          continuous_fst
+      filter_upwards [(hc.tendsto (0,x)).eventually (gt_mem_nhds
+        (by simpa using hd))] with z hz _ hh
+      exact ((hh _ hj d).not_gt (by linarith only [hz])).elim
+    unfold Internal at hi
+    push Not at hi
+    obtain ⟨d,hp,hd⟩ := hi
+    have h := ((continuous_mass d).comp ((continuous_apply R.k).comp
+      (continuous_snd (X := ℝ) (Y := Mix A s)))).continuousAt (x := (0,x))
+    filter_upwards [h.eventually (lt_mem_nhds hp)] with z hz hi'
+    exact (hd (hi' d hz)).elim
+  have pos : ∀ᶠ u in 𝓝[>] (0 : ℝ), 0 < u := self_mem_nhdsWithin
+  obtain ⟨u,hu,exc,hP⟩ := (pos.and ((outside.and ev).filter_mono nhdsWithin_le_nhds)).exists
+  have near : ∀ᶠ q : unitInterval in 𝓝 0, ∀ x ∈ Set.univ, R.Close q (u/2) R.g x := by
+    refine isCompact_univ.eventually_forall_of_forall_eventually
+      (P := fun q x => R.Close q (u/2) R.g x) ?_
+    intro x _
+    unfold Close
+    refine eventually_all.mpr fun H => eventually_all.mpr fun j => eventually_all.mpr fun d => ?_
+    have h := ((continuous_play_mean j R.g d).comp
+      (hybrid_cont _ (baseline_cont R.a R.k) H)).sub
+        ((continuous_play_mean j R.g d).comp ((baseline_cont R.a R.k).comp continuous_snd))
+    exact (h.abs.tendsto (0,x)).eventually (ge_mem_nhds
+      (by simpa [Y,hybrid_zero] using (show (0 : ℝ) < u/2/4 by positivity)))
+  have : (𝓝[>] (0 : unitInterval)).NeBot := nhdsGT_neBot_of_exists_gt ⟨1, zero_lt_one⟩
+  have qpos : ∀ᶠ q : unitInterval in 𝓝[>] 0, 0 < q := self_mem_nhdsWithin
+  obtain ⟨q,hp,hq⟩ := (qpos.and (near.filter_mono nhdsWithin_le_nhds)).exists
+  change 0 < q.val at hp
+  let δ := q.val * u / 8
+  have du : δ ≤ u / 8 := by unfold δ; gcongr; exact mul_le_of_le_one_left hu.le q.2.2
+  refine ⟨u,hu,δ,by unfold δ; positivity,du,?_⟩
+  intro f h hf
+  obtain ⟨x,hx⟩ := eqSet_nonempty (R.game_cont q u f)
+  have close : R.Close q u f x := by
+    intro H j d
+    have shift := add_le_add (mean_dist (play j (R.Y q x H) d) hf) (hq x (Set.mem_univ _) H j d)
+    exact (abs_sub_le _ _ _).trans (shift.trans (by linarith only [du]))
+  have hi := R.internal hu hx h exc close
+  have small : (joint (baseline R.a R.k x)).mean f < q.val * (u/2) := by
+    have hh := (abs_le.mp (mean_dist (joint (baseline R.a R.k x)) hf)).2
+    rw [R.neutral hi] at hh
+    unfold δ at hh
+    linarith only [hh,mul_pos hp hu]
+  have protect := R.protective hu hx hi close small h
+  exact ⟨x,hi,hP x (Set.mem_univ _) hi protect,
+    (R.controller hx h).1.trans (R.reduction hu hx hi close _ (notMem_erase _ _))⟩
 
 end Frame
 end
@@ -482,45 +395,34 @@ variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S} {s : 
 namespace Row
 variable (R : Row G m c C s)
 
-theorem selection (hc : ∀ t ∈ C, m t = c) (hs : s ∈ C) :
+theorem selection (hc : ∀ t ∈ C, m t = c) :
     ∃ δ : ℝ, 0 < δ ∧ ∀ f : I → Joint A s → ℝ,
       (∀ i z, ∃ d, 0 ≤ (play i z d).mean (f i)) →
       (∀ i a, |f i a - reference G m c s i a| ≤ δ) →
-      ∃ x : Mix A s, Internal R.k R.D x ∧ Good G m C 0 s (baseline R.a R.k x) ∧
+      ∃ x : Mix A s, Internal R.k R.D x ∧ G.Admits m c 0 C (baseline R.a R.k x) ∧
         ∀ i, 0 ≤ (joint (baseline R.a R.k x)).mean (f i) := by
-  classical
-  obtain ⟨u,hu,exc,out⟩ := R.margin
   let T : Frame A s := ⟨R.k,R.a,R.D,reference G m c s R.k,fun h => R.neutral hc h R.k⟩
-  let B := ∑ a, |reference G m c s R.k a|
-  have hB : 0 ≤ B := sum_nonneg fun _ _ => abs_nonneg _
-  have hb (a) : |reference G m c s R.k a| ≤ B :=
-    single_le_sum (f := fun z => |reference G m c s R.k z|) (fun _ _ => abs_nonneg _)
-      (mem_univ a)
-  obtain ⟨q,hq⟩ := small_rate I B hu
-  let δ := min (u/8) (q.p*u/4)
-  have hp := q.pos
-  have du : δ ≤ u / 8 := min_le_left _ _
-  have dq : δ ≤ q.p * u / 4 := min_le_right _ _
-  refine ⟨δ,by unfold δ; positivity,?_⟩
+  let P := fun (u : ℝ) (x : Mix A s) => ∀ j, j ≠ R.k → ∀ d, d ≠ R.a j →
+    (play j (baseline R.a R.k x) d).mean (reference G m c s j) < -u
+  obtain ⟨u,hu,δ,hδ,du,sel⟩ := T.select R.excluded P (by
+    intro x hi hp
+    unfold P
+    refine eventually_all.mpr fun j => eventually_all.mpr fun hj =>
+      eventually_all.mpr fun d => eventually_all.mpr fun hd => ?_
+    have ct : Continuous (fun z : ℝ × Mix A s =>
+        (play j (baseline R.a R.k z.2) d).mean (reference G m c s j)) :=
+      (continuous_play_mean j _ d).comp ((baseline_cont _ _).comp continuous_snd)
+    exact (ct.tendsto (0,x)).eventually_lt (continuous_fst.neg.tendsto (0,x))
+      (by simpa using R.strict x hi hp j hj d hd))
+  refine ⟨δ,hδ,?_⟩
   intro f h hf
-  obtain ⟨x,hx⟩ := eqSet_nonempty (T.game_cont q u (f R.k))
-  have close : T.Close q u (f R.k) x := by
-    intro H j d
-    exact (hybrid_close q _ x H j d hB hb (hf R.k)).trans (by linarith only [du,hq])
-  have hi := T.internal hu hx (h R.k) exc close
-  have small : (joint (baseline R.a R.k x)).mean (f R.k) < q.p * (u/2) := by
-    have hh := (abs_le.mp (mean_dist (joint (baseline R.a R.k x)) (hf R.k))).2
-    rw [R.neutral hc hi] at hh
-    linarith only [hh,dq,mul_pos hp hu]
-  have protect := T.protective hu hx hi close small (h R.k)
-  have strict := out x hi protect
-  refine ⟨x,hi,R.good hc hs hi (fun j hj d hd =>
+  obtain ⟨x,hi,strict,low⟩ := sel (f R.k) (h R.k) (hf R.k)
+  refine ⟨x,hi,R.good hc hi (fun j hj d hd =>
     (strict j hj d hd).trans (neg_lt_zero.mpr hu)),?_⟩
   intro i
   by_cases hn : i = R.k
   · subst i
-    exact (T.controller hx (h R.k)).1.trans
-      (T.reduction hu hx hi close _ (notMem_erase _ _))
+    exact low
   obtain ⟨d,hd⟩ := h i (baseline R.a R.k x)
   by_cases he : d = R.a i
   · rwa [he,unchanged _ _ _ hn] at hd
@@ -559,17 +461,13 @@ theorem residual_best {γ : ℝ} (hγ : 0 < γ) (i : I) (z : Mix A s) :
   obtain ⟨d,hd⟩ := (value_row G i hγ s).2 z
   exact ⟨d,by unfold residual; rw [Law.sub,Law.const]; exact sub_nonneg.mpr hd⟩
 
-/-- Readiness of the rows for the discounted construction. -/
-def Prepared (G : Game A) (m : S → I → ℝ) (C : Finset S)
-    (γ : ℝ) (s : S) (x : Mix A s) :=
-  Good G m C 0 s x ∧ ∀ i, 0 ≤ (joint x).mean (residual G γ s i)
-
 theorem prepare (hm : Converges G m) (hc : ∀ t ∈ C, m t = c)
     (rows : ∀ t ∈ C, Nonempty (Row G m c C t)) :
-    ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ t ∈ C, ∃ x, Prepared G m C γ t x := by
+    ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ t ∈ C,
+      ∃ x : Mix A t, G.Admits m c 0 C x ∧ ∀ i, 0 ≤ (joint x).mean (residual G γ t i) := by
   refine C.eventually_all.mpr fun t ht => ?_
   obtain ⟨R⟩ := rows t ht
-  obtain ⟨δ,hδ,sel⟩ := R.selection hc ht
+  obtain ⟨δ,hδ,sel⟩ := R.selection hc
   have close : ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ i a,
       |residual G γ t i a - reference G m c t i a| ≤ δ := by
     refine eventually_all.mpr fun i => eventually_all.mpr fun a => ?_
@@ -579,39 +477,6 @@ theorem prepare (hm : Converges G m) (hc : ∀ t ∈ C, m t = c)
   obtain ⟨x,_,hg,hv⟩ := sel _ (residual_best hγ) h
   exact ⟨_,hg,hv⟩
 
-/-- Possible transition under one of the admissible rows. -/
-def Edge (G : Game A) (m : S → I → ℝ) (c : I → ℝ) (C : Finset S) (s t : S) :=
-  s ∈ C ∧ ∃ (R : Row G m c C s) (d : A s R.k), d ∈ R.D ∧
-    0 < (G.move s (Function.update R.a R.k d)).mass t
-
-theorem Edge.safe (hm : Converges G m) (hc : ∀ t ∈ C, m t = c)
-    {t : S} (e : Edge G m c C s t) : SafeEdge G m C s t := by
-  obtain ⟨hs,R,d,hd,ht⟩ := e
-  obtain ⟨δ,hδ,sel⟩ := R.selection hc hs
-  have hr (i : I) (z : Mix A s) : ∃ a, 0 ≤ (play i z a).mean (reference G m c s i) := by
-    obtain ⟨a,ha⟩ := (row_of_tendsto G i (hm i) s).2 z
-    rw [hc _ hs] at ha
-    exact ⟨a,by unfold reference; rw [Law.sub,Law.const]; exact sub_nonneg.mpr ha⟩
-  obtain ⟨x,hi,hg,_⟩ := sel _ hr (fun i a => by rw [sub_self,abs_zero]; exact hδ.le)
-  refine ⟨hs,R.stay d hd t ht,_,_,hg,ht,?_⟩
-  intro z hz
-  have he : z = Function.update R.a R.k (z R.k) := by
-    funext j
-    by_cases hj : j = R.k
-    · subst j
-      rw [Function.update_self]
-    rw [Function.update_of_ne hj]
-    rcases hz j with hp | ha
-    · rw [baseline_other _ _ _ _ hj] at hp
-      by_contra hn
-      simp [pointMass,hn] at hp
-    rwa [Function.update_of_ne hj] at ha
-  have hd' : z R.k ∈ R.D := by
-    rcases hz R.k with hp | ha
-    · rw [baseline_own] at hp
-      exact hi _ hp
-    rwa [ha,Function.update_self]
-  exact he.symm ▸ R.stay _ hd'
 end
 
 end MathEconLib.GameTheory.Stochastic.Game.Guardian

@@ -87,33 +87,6 @@ def Tested (T : Device I S) (G : Game A) (C : Finset S) (s : S) :=
     (∀ i ∈ H, ∀ d, T.score G s x i d ≤ T.score G s x i (a i)) →
     (joint (force x a H)).mean (T.F G s x) < 0
 
-variable {G} {D : G.Data}
-theorem Sound.top [∀ s i, Nonempty (A s i)] (h : T.Sound D.m η α C)
-    (hn : C.Nonempty) (pos : ∀ i, 0 < T.w i)
-    (test : ∀ s ∈ C, T.Tested G C s)
-    (index : ∀ s ∈ C, ind (T.score G s) (T.Z G C s) ≠ 0) :
-    ∃ s ∈ C, G.Statewise s := by
-  obtain ⟨K,hK,bd⟩ := h.control G
-  let R : Tests G D.m (fun i => α i + η) C := {
-    common := fun _ hs => funext (fun i => h.tight i (pos i).ne' _ hs)
-    g := T.score G
-    cg := fun s _ => T.continuous_score G s
-    tilt := fun _ => T.tilt G
-    continuous := fun _ i => (varies_const T).tilt G continuous_id i
-    own := fun _ _ => T.own G
-    dominates := fun _ _ => h.dominates G
-    l := T.w
-    pos := pos
-    K := K
-    nonneg := hK
-    bound := fun s _ => bd s
-    F := T.F G
-    cf := fun _ _ => (varies_const T).corner G continuous_id
-    inactive := fun _ _ => h.off G
-    identity := fun s _ => T.identity G s
-  }
-  exact R.solved (D := D) hn test index
-
 end Device
 end
 

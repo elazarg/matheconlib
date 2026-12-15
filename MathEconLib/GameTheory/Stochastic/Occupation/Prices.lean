@@ -39,16 +39,16 @@ theorem continuous_profit (f : S → ℝ) (w : I → ℝ) :
     continuous_const.mul ((continuous_joint_mean _).sub continuous_const)).add
       ((continuous_joint_mean _).sub continuous_const)
 
-private theorem compact_good : IsCompact {x | Good G m C 0 s x} := by
+private theorem compact_good : IsCompact {x : Mix A s | G.Admits m c 0 C x} := by
   have stay : IsClosed {x : Mix A s | hazard G C x ≤ 0} := by
     simp only [hazard, transition_mean]
     exact isClosed_le (continuous_joint_mean _) continuous_const
-  have eq : {x | Good G m C 0 s x} =
+  have eq : {x : Mix A s | G.Admits m c 0 C x} =
       (⋂ i, ⋂ d, {x : Mix A s | (play i x d).mean
-        (fun a => (G.move s a).mean (fun t => m t i)) ≤ m s i + 0}) ∩ {x | hazard G C x ≤ 0} := by
+        (fun a => (G.move s a).mean (fun t => m t i)) ≤ c i + 0}) ∩ {x | hazard G C x ≤ 0} := by
     ext x
     simp only [Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred_eq]
-    exact ⟨fun h => ⟨h.1, (hazard_zero h.2).le⟩, fun h => ⟨h.1, hazard_closed h.2⟩⟩
+    exact ⟨fun h => ⟨h.2, (hazard_zero h.1).le⟩, fun h => ⟨hazard_closed h.2, h.1⟩⟩
   rw [eq]
   exact IsClosed.isCompact (IsClosed.inter (isClosed_iInter fun i =>
     isClosed_iInter fun d => isClosed_le (continuous_play_mean i _ d) continuous_const) stay)
@@ -68,13 +68,13 @@ variable [∀ s i, Nonempty (A s i)]
 
 /-- To implement the common floor it suffices to rule out strict separating prices. -/
 theorem statewise_of_no_prices (cap : G.Cap m) (hc : ∀ s ∈ C, m s = c)
-    (connect : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (SafeEdge G m C) s t)
+    (connect : ∀ ρ, 0 < ρ → G.Communicates m c ρ C)
     (s₀ : S) (hs₀ : s₀ ∈ C)
     (rule : ∀ (f : S → ℝ) (w : I → ℝ) (e : ℝ), 0 ≤ w → 0 < e →
-      (∀ s ∈ C, ∀ x, Good G m C 0 s x → profit G c f w x < -e) → False) :
+      (∀ s ∈ C, ∀ x : Mix A s, G.Admits m c 0 C x → profit G c f w x < -e) → False) :
     G.Statewise s₀ := by
   classical
-  let K := ⋃ s ∈ C, contribution G c s '' {x | Good G m C 0 s x}
+  let K := ⋃ s ∈ C, contribution G c s '' {x : Mix A s | G.Admits m c 0 C x}
   have compact : IsCompact K := by
     refine C.isCompact_biUnion fun s _ => compact_good.image ?_
     exact (continuous_pi fun t => (continuous_joint_mean
@@ -87,7 +87,7 @@ theorem statewise_of_no_prices (cap : G.Cap m) (hc : ∀ s ∈ C, m s = c)
       (fun u i => pointMass (Classical.arbitrary (A u i))) (s d) (x d) t
     have same (d : D) : y (s d) d = x d := Function.update_self _ _ _
     let b (i : I) := p.mean fun d => (joint (x d)).mean (fun a => G.reward (s d) a i)
-    have O : SafeOccupation G m b C D := {
+    have O : SafeOccupation G m c b C D := {
       x := y
       μ := p.graph s
       support := fun q hq => by
@@ -102,8 +102,8 @@ theorem statewise_of_no_prices (cap : G.Cap m) (hc : ∀ s ∈ C, m s = c)
         exact sum_eq_zero fun t _ => by
           simp_rw [mul_comm ((v _).1 t), Law.smul, flow, mul_zero]
       reward := fun i => by rw [Law.graph_mean]; simp only [same, b]
-      floor := fun t ht i => by
-        rw [hc t ht]
+      common := hc
+      floor := fun i => by
         have h := pay i
         simp_rw [← eq, contribution, Law.sub, Law.const] at h
         exact sub_nonneg.mp h

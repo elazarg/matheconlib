@@ -6,7 +6,7 @@ Authors: Yannik Ole Schiffner
 module
 
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Degree
-public import MathEconLib.GameTheory.Stochastic.Top.Rows
+public import MathEconLib.GameTheory.Stochastic.Index.Projection
 
 /-!
 # Degree and stability of isolated groups of equilibria
@@ -377,34 +377,29 @@ open Filter Topology Discounted
 variable {I S : Type} [Fintype I] {A : S → I → Type}
 variable [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] {s : S}
 
-/-- A nonzero index supplies an equilibrium near the chosen set in each
-nearby game. The state and the perturbation can be chosen independently. -/
-theorem robust {g : ∀ s, Score A s} {Z : ∀ s, Set (Mix A s)}
-    (C : Finset S) (hg : ∀ s ∈ C, Continuous (g s))
-    (hz : ∀ s ∈ C, Isolated (g s) (Z s)) (hi : ∀ s ∈ C, ind (g s) (Z s) ≠ 0) :
-    Game.Top.Robust C g Z := by
-  intro s hs U hu Δ hΔ h0
-  obtain ⟨sub, closed, other⟩ := hz s hs
+/-- A nonzero index supplies an equilibrium in any prescribed neighborhood of
+the isolated set for all nearby parameters of a continuous family. -/
+theorem Isolated.robust {P : Type} [TopologicalSpace P] {p : P} {F : P → Score A s}
+    {g : Score A s} {Z U : Set (Mix A s)} (hz : Isolated g Z) (hi : ind g Z ≠ 0)
+    (hu : ∀ x ∈ Z, U ∈ 𝓝 x) (cont : Continuous (fun q : P × Mix A s => F q.1 q.2))
+    (eq : F p = g) : ∀ᶠ t in 𝓝 p, ∃ x ∈ U, x ∈ eqSet (F t) := by
+  obtain ⟨sub, closed, other⟩ := hz
   obtain ⟨V, op, hv, inc⟩ := normal_exists_closure_subset closed
     (isOpen_interior.inter other.isOpen_compl)
     (fun x hx => ⟨mem_interior_iff_mem_nhds.mpr (hu x hx), fun h => h.2 hx⟩)
-  let F := fun t => g s + Δ t
-  have cont : Continuous (fun q : ℝ × Mix A s => F q.1 q.2) :=
-    ((hg s hs).comp continuous_snd).add hΔ
-  have eq : F 0 = g s := by simp [F, h0]
-  have slice : eqSet (F 0) ∩ closure V = Z s := by
+  have slice : eqSet (F p) ∩ closure V = Z := by
     rw [eq]
     exact Set.Subset.antisymm (fun x h => by_contra fun hn => (inc h.2).2 ⟨h.1, hn⟩)
       (fun x hx => ⟨sub hx, subset_closure (hv hx)⟩)
-  have keep := (ind_slice (p := 0) (F := F) cont (R := closure V) isClosed_closure
-    (fun x hx => ((continuous_snd.tendsto (0,x)).eventually
+  have keep := (ind_slice (p := p) (F := F) cont (R := closure V) isClosed_closure
+    (fun x hx => ((continuous_snd.tendsto (p,x)).eventually
       (op.mem_nhds (hv (slice ▸ hx)))).mono fun _ hy _ => subset_closure hy)).2
   rw [slice, eq] at keep
   filter_upwards [keep] with t ht
   obtain ⟨x, hx, hV⟩ := Set.nonempty_iff_ne_empty.mpr (show eqSet (F t) ∩ closure V ≠ ∅ from by
     intro he
     rw [he, ind_empty (g := F t) (cont.comp (continuous_const.prodMk continuous_id))] at ht
-    exact hi s hs ht.symm)
+    exact hi ht.symm)
   exact ⟨x, interior_subset (inc hV).1, hx⟩
 
 end MathEconLib.GameTheory.Stochastic.Index

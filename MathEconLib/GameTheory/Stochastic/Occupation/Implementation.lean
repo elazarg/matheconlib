@@ -5,7 +5,7 @@ Authors: Yannik Ole Schiffner
 -/
 module
 
-public import MathEconLib.GameTheory.Stochastic.Occupation.Basic
+public import MathEconLib.GameTheory.Stochastic.Potential
 
 /-!
 # Occupation Schedule
@@ -139,13 +139,6 @@ variable {I S D : Type} [Fintype I] [DecidableEq I] [Fintype S] [Fintype D]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {m : S → I → ℝ} {b : I → ℝ} {ρ : ℝ}
 
-theorem transition_pos {s : S} {x : Mix A s} (a : Joint A s)
-    (ha : 0 < (joint x).mass a) (t : S) (ht : 0 < (G.move s a).mass t) :
-    0 < (transition G x).mass t :=
-  lt_of_lt_of_le (mul_pos ha ht)
-    (single_le_sum (f := fun z => (joint x).mass z * (G.move s z).mass t)
-      (fun z _ => mul_nonneg ((joint x).pos _) ((G.move s z).pos _)) (mem_univ a))
-
 namespace Menu
 variable (M : Menu G m b ρ D)
 
@@ -209,7 +202,7 @@ theorem cycle (hρ : 0 < ρ) : ∃ P : Plan G m b ρ, ∀ s ∈ M.C, ∃ q, P.va
     nonneg := by dsimp [K]; positivity
     upper := fun q s i => hb q s i (by rw [abs_neg,abs_of_pos hρ])
     lower := fun q s i => hb q s i (abs_of_pos hρ)
-    stay := fun q s hc a ha t ht => M.closed s hc _ t (transition_pos a ha t ht)
+    stay := fun q s hc a ha t ht => M.closed s hc _ t (reachable ha ht)
     floor := fun _ s hc => M.floor s hc
     safe := fun q s hc => M.safe s hc _
     drift_hi := by
@@ -265,9 +258,8 @@ theorem menu_statewise (G : Game A) (m : S → I → ℝ) (b : I → ℝ) (s : S
   exact ⟨P,hP s hq⟩
 end
 
-/-! A safe template may allow transitions at zero-probability actions.
-To realize a communicating menu, perturb toward one pure witness for
-each arc, preserving the support rectangle. -/
+/-! The prescription frequencies are exact. Routes between states are used
+only to connect blocks of play, so they may depend on the desired accuracy. -/
 section
 open Finset Filter Topology Discounted
 
@@ -275,104 +267,53 @@ variable {I S D : Type} [Fintype I] [DecidableEq I] [Fintype S] [Fintype D]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {m : S → I → ℝ} {b : I → ℝ} {ρ : ℝ} {C : Finset S}
 
-/-- Safety and deviation bounds on a mixed profile. -/
-def Good (G : Game A) (m : S → I → ℝ) (C : Finset S) (ρ : ℝ)
-    (s : S) (x : Mix A s) : Prop :=
-  (∀ i d, (play i x d).mean (fun a => (G.move s a).mean (fun t => m t i)) ≤ m s i + ρ) ∧
-  ∀ t, 0 < (transition G x).mass t → t ∈ C
-
-/-- The smallest rectangle containing both the support of x and a given
-witness action suffices for testing the arc. -/
-def SafeEdge (G : Game A) (m : S → I → ℝ) (C : Finset S) (s t : S) : Prop :=
-  s ∈ C ∧ t ∈ C ∧ ∃ (x : Mix A s) (a : Joint A s),
-    Good G m C 0 s x ∧ 0 < (G.move s a).mass t ∧
-    ∀ z : Joint A s, (∀ i, 0 < (x i).mass (z i) ∨ z i = a i) →
-      ∀ u, 0 < (G.move s z).mass u → u ∈ C
+variable {c : I → ℝ}
 
 /-- Balanced frequencies supported on safe profiles with sufficient rewards. -/
-structure SafeOccupation (G : Game A) (m : S → I → ℝ) (b : I → ℝ)
+structure SafeOccupation (G : Game A) (m : S → I → ℝ) (c b : I → ℝ)
     (C : Finset S) (D : Type) [Fintype D] where
   /-- Prescribed actions for each state and menu entry. -/
   x : ∀ s, D → Mix A s
   /-- Stationary frequencies of states and menu entries. -/
   μ : Law (S × D)
-  support : ∀ p, 0 < μ.mass p → p.1 ∈ C ∧ Good G m C 0 p.1 (x p.1 p.2)
+  support : ∀ p, 0 < μ.mass p → p.1 ∈ C ∧ G.Admits m c 0 C (x p.1 p.2)
   invariant : ∀ f : S → ℝ, μ.mean (fun p => (transition G (x p.1 p.2)).mean f) =
     μ.mean (fun p => f p.1)
   reward : ∀ i, μ.mean (fun p => (joint (x p.1 p.2)).mean
     (fun a => G.reward p.1 a i)) = b i
-  floor : ∀ s ∈ C, ∀ i, m s i ≤ b i
-  connect : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (SafeEdge G m C) s t
-
-theorem SafeEdge.route {s t : S} (e : SafeEdge G m C s t) (hρ : 0 < ρ) :
-    ∃ y : Mix A s, Good G m C ρ s y ∧ 0 < (transition G y).mass t := by
-  obtain ⟨_,_,x,a,hx,ha,hr⟩ := e
-  let y (n : ℕ) : Mix A s := fun i => blend (x i) (a i) n
-  have lim : Tendsto y atTop (𝓝 x) := tendsto_pi_nhds.mpr fun _ => blend_limit _ _
-  have near : ∀ᶠ n : ℕ in atTop, ∀ i d, (play i (y n) d).mean
-      (fun z => (G.move s z).mean (fun u => m u i)) ≤ m s i + ρ := by
-    refine eventually_all.mpr fun i => eventually_all.mpr fun d => ?_
-    let f := fun z => (G.move s z).mean (fun u => m u i)
-    have h := ((continuous_play_mean i f d).tendsto x).comp lim
-    exact h.eventually (ge_mem_nhds (show (play i x d).mean f < m s i + ρ by
-      exact (hx.1 i d).trans_lt (add_lt_add_right hρ _)))
-  obtain ⟨n,hn⟩ := near.exists
-  have hp : 0 < (joint (y n)).mass a :=
-    prod_pos fun i _ => blend_pos (x i) (a i) n
-  refine ⟨y n, ⟨hn, ?_⟩,transition_pos a hp t ha⟩
-  intro u hu
-  by_contra notin
-  have hz : (joint (y n)).mean (fun z => (G.move s z).mass u) ≤
-      (joint (y n)).mean (fun _ => 0) := by
-    refine Law.mono_support _ fun z hz => le_of_not_gt fun h =>
-      notin (hr z (fun i => blend_support _ _ _ n (action_of_pos hz i)) u h)
-  rw [Law.const] at hz
-  exact hu.not_ge hz
-
-theorem outgoing {s t : S} (p : Relation.ReflTransGen (SafeEdge G m C) s t) :
-    s = t ∨ ∃ u, SafeEdge G m C s u := by
-  induction p with
-  | refl => exact Or.inl rfl
-  | tail _ e ih =>
-    rcases ih with rfl | h
-    · exact Or.inr ⟨_,e⟩
-    exact Or.inr h
+  common : ∀ s ∈ C, m s = c
+  floor : c ≤ b
+  connect : ∀ ρ, 0 < ρ → G.Communicates m c ρ C
 
 namespace SafeOccupation
-variable (O : SafeOccupation G m b C D)
+variable (O : SafeOccupation G m c b C D)
 
-include O in
-theorem available (s : S) (hs : s ∈ C) : ∃ x : Mix A s, Good G m C 0 s x := by
-  obtain ⟨⟨t,d⟩,hp⟩ := O.μ.some_mass
-  have ht := O.support (t,d) hp
-  rcases outgoing (O.connect s hs t ht.1) with rfl | ⟨u,_,_,x,_,hx,_⟩
-  · exact ⟨_,ht.2⟩
-  exact ⟨x,hx⟩
-
-theorem weaken {s : S} {x : Mix A s} (h : Good G m C 0 s x) (hρ : 0 < ρ) :
-    Good G m C ρ s x :=
-  ⟨fun i d => (h.1 i d).trans (add_le_add_right hρ.le _),h.2⟩
+theorem weaken {s : S} {x : Mix A s} (h : G.Admits m c 0 C x) (hρ : 0 < ρ) :
+    G.Admits m c ρ C x :=
+  ⟨h.1,fun i d => (h.2 i d).trans (add_le_add_right hρ.le _)⟩
 
 include O in
 theorem menu (hρ : 0 < ρ) : ∃ M : Menu G m b ρ (D ⊕ S), M.C = C := by
-  obtain ⟨⟨s₀,d₀⟩,_⟩ := O.μ.some_mass
-  have filler (s : S) : ∃ y : Mix A s, s ∈ C → Good G m C ρ s y := by
+  obtain ⟨⟨s₀,d₀⟩,h₀⟩ := O.μ.some_mass
+  have filler (s : S) : ∃ y : Mix A s, s ∈ C → G.Admits m c ρ C y := by
     by_cases hs : s ∈ C
-    · obtain ⟨x,hx⟩ := O.available s hs
-      exact ⟨x,fun _ => weaken hx hρ⟩
+    · have h := O.support (s₀,d₀) h₀
+      rcases (O.connect ρ hρ s hs s₀ h.1).cases_head with rfl | ⟨_,⟨_,x,hx,_⟩,_⟩
+      · exact ⟨_,fun _ => weaken h.2 hρ⟩
+      exact ⟨x,fun _ => hx⟩
     exact ⟨O.x s d₀,fun h => (hs h).elim⟩
   choose base hb using filler
-  have route (s t : S) : ∃ y : Mix A s, (s ∈ C → Good G m C ρ s y) ∧
-      (SafeEdge G m C s t → 0 < (transition G y).mass t) := by
-    by_cases he : SafeEdge G m C s t
-    · obtain ⟨y,hy,ht⟩ := he.route hρ
+  have route (s t : S) : ∃ y : Mix A s, (s ∈ C → G.Admits m c ρ C y) ∧
+      (G.Edge m c ρ C s t → 0 < (transition G y).mass t) := by
+    by_cases he : G.Edge m c ρ C s t
+    · obtain ⟨_,y,hy,ht⟩ := he
       exact ⟨y,fun _ => hy,fun _ => ht⟩
     exact ⟨base s,hb s,fun h => (he h).elim⟩
   choose via hv hp using route
   let x (s : S) : D ⊕ S → Mix A s
     | .inl d => if 0 < O.μ.mass (s,d) then O.x s d else base s
     | .inr t => via s t
-  have good (s : S) (hs : s ∈ C) (k : D ⊕ S) : Good G m C ρ s (x s k) := by
+  have good (s : S) (hs : s ∈ C) (k : D ⊕ S) : G.Admits m c ρ C (x s k) := by
     cases k with
     | inr t => exact hv s t hs
     | inl d =>
@@ -385,15 +326,15 @@ theorem menu (hρ : 0 < ρ) : ∃ M : Menu G m b ρ (D ⊕ S), M.C = C := by
   refine ⟨{
     C := C
     x := x
-    floor := O.floor
+    floor := fun s hs i => (congrFun (O.common s hs) i).le.trans (O.floor i)
     safe := fun s hs k i d =>
-      ((good s hs k).1 i d).trans (add_le_add_left (O.floor s hs i) _)
-    closed := fun s hs k => (good s hs k).2
+      ((good s hs k).2 i d).trans (add_le_add_left (O.floor i) _)
+    closed := fun s hs k => (good s hs k).1
     connect := by
       intro s hs t ht
-      refine Relation.ReflTransGen.mono ?_ s t (O.connect s hs t ht)
+      refine Relation.ReflTransGen.mono ?_ s t (O.connect ρ hρ s hs t ht)
       intro u v he
-      exact ⟨he.1,he.2.1,Sum.inr v,hp u v he⟩
+      exact ⟨he.1,(hv u v he.1).1 v (hp u v he),Sum.inr v,hp u v he⟩
     μ := extendLabels O.μ
     support := by
       rintro ⟨s,d|t⟩ h

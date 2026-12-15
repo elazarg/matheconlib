@@ -31,11 +31,10 @@ variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
 
 theorem statewise (hf : G.Floor m) (cap : G.Cap m) (hc : ∀ t ∈ C, m t = c)
     (rows : ∀ t ∈ C, Nonempty (Row G m c C t))
-    (connect : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (Edge G m c C) s t)
+    (connect : ∀ ρ, 0 < ρ → G.Communicates m c ρ C)
     (s : S) (hs : s ∈ C) : G.Statewise s := by
   have hm := hf.converges cap
-  refine statewise_of_no_prices cap hc (fun t ht u hu =>
-    Relation.ReflTransGen.mono (fun _ _ h => Edge.safe hm hc h) _ _ (connect t ht u hu)) s hs ?_
+  apply statewise_of_no_prices cap hc connect s hs
   intro f w e hw he bad
   let b := fun γ i t => value G i γ t - c i
   have low : ∀ᶠ γ in 𝓝[>] (0 : ℝ), ∀ t ∈ C, -e < ∑ i, w i * b γ i t := by
@@ -50,7 +49,7 @@ theorem statewise (hf : G.Floor m) (cap : G.Cap m) (hc : ∀ t ∈ C, m t = c)
   obtain ⟨t, ht, max⟩ := C.exists_max_image F ⟨s, hs⟩
   obtain ⟨x, safe, best⟩ := ok t ht
   have le : (transition G x).mean F ≤ F t :=
-    ((transition G x).mono_support (fun u hu => max u (safe.2 u hu))).trans_eq (Law.const _ _)
+    ((transition G x).mono_support (fun u hu => max u (safe.1 u hu))).trans_eq (Law.const _ _)
   have neg := mul_neg_of_pos_of_neg hγ (sub_neg.mpr ((bad t ht x safe).trans (small t ht)))
   have loss := add_neg_of_nonpos_of_neg (sub_nonpos.mpr le) neg
   unfold F at loss
@@ -121,32 +120,13 @@ theorem rows_at (he : 0 < η) (hs : s ∈ C) :
   obtain ⟨k,hk⟩ := R.controller (Classical.arbitrary I)
   exact ⟨P.row he hs hM ha hk⟩
 
-theorem edge (he : 0 < η) (hs : s ∈ C) (h : Arc G J s t) :
-    Edge G D.m (ceiling α η) C s t := by
-  obtain ⟨M,hM,a,ha,ht⟩ := h
-  obtain ⟨k,hk⟩ := ((P.layer he).contact s hs M hM).controller (Classical.arbitrary I)
-  refine ⟨hs,P.row he hs hM ha hk,a k,ha k,?_⟩
-  change 0 < (G.move s (Function.update a k (a k))).mass t
-  rwa [Function.update_eq_self]
-
 variable [∀ s i, Nonempty (A s i)]
 theorem exclusion (he : 0 < η) (floors : ∀ s ∈ C, ∀ i, α i = D.lo η s i) : False := by
   have hc : ∀ s ∈ C, D.m s = ceiling α η := by
     intro s hs
     funext i
     rw [ceiling,floors s hs,Data.lo,sub_add_cancel]
-  have connect (s : S) (hs : s ∈ C) (t : S) (ht : t ∈ C) :
-      Relation.ReflTransGen (Edge G D.m (ceiling α η) C) s t := by
-    suffices h : ∀ u, Relation.ReflTransGen (Arc G J) s u →
-        u ∈ C ∧ Relation.ReflTransGen (Edge G D.m (ceiling α η) C) s u from
-      (h t (P.connect s hs t ht)).2
-    intro u hu
-    induction hu with
-    | refl => exact ⟨hs,.refl⟩
-    | tail _ h ih =>
-      have hh := P.edge he ih.1 h
-      obtain ⟨_,R,d,hd,ht⟩ := hh
-      exact ⟨R.stay d hd _ ht,ih.2.tail (P.edge he ih.1 h)⟩
+  have connect := (P.layer he).communicates P.connect
   obtain ⟨s,hs⟩ := P.ne
   exact P.active s hs (statewise D.floors D.caps hc (fun _ hx => P.rows_at he hx) connect s hs)
 

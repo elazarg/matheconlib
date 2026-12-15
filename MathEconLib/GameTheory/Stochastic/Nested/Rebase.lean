@@ -8,6 +8,7 @@ module
 public import MathEconLib.GameTheory.Stochastic.Allocation.Offers
 public import MathEconLib.GameTheory.Stochastic.Index.Saddle
 public import MathEconLib.GameTheory.Stochastic.Nested.Charge
+public import MathEconLib.GameTheory.Stochastic.Top.Perturbation
 
 /-!
 # Nested Rebase
@@ -546,6 +547,27 @@ theorem Present.contact (h : P.Present D η V b U α C v g)
   obtain ⟨s,hs⟩ := h.ne
   exact ((h.region land tu).at_label (h.above i) (h.facing i hi _ hs).box.2).contact
 
+omit [∀ s i, Nonempty (A s i)] in
+/-- There are only finitely many bottom classes. Choose one that occurs for
+arbitrarily small positive slack. Its routes may depend on the slack. -/
+private theorem bottom_routes (G : Game A) (m : S → I → ℝ) (α : I → ℝ)
+    (η : ℝ) (ne : C.Nonempty) :
+    ∃ B, (∀ ρ, 0 < ρ → G.Communicates m (fun i => α i + η) ρ B) ∧
+      ∃ κ, η < κ ∧ FiniteGraph.BottomIn (G.Edge m α κ C) C B := by
+  have ev : ∀ᶠ κ : ℝ in 𝓝[>] η, ∃ B, FiniteGraph.BottomIn (G.Edge m α κ C) C B :=
+    Eventually.of_forall fun κ => FiniteGraph.exists_bottomIn (G.Edge m α κ C)
+      (fun s t he => by obtain ⟨_,x,hx,hp⟩ := he; exact hx.1 t hp) ne
+  obtain ⟨B,hB⟩ := frequently_exists.mp ev.frequently
+  obtain ⟨κ,bot,hκ⟩ := (hB.and_eventually self_mem_nhdsWithin).exists
+  refine ⟨B,?_,κ,hκ,bot⟩
+  intro ρ hp
+  have small : ∀ᶠ r in 𝓝[>] η, r < η + ρ :=
+    mem_nhdsWithin_of_mem_nhds (gt_mem_nhds (by linarith))
+  obtain ⟨r,hr,lt⟩ := (hB.and_eventually small).exists
+  exact (communicates_bottom hr).raise fun i => by
+    rw [add_assoc]
+    exact add_le_add_right lt.le _
+
 theorem Present.top (h : P.Present D η V b U α C v g)
     (full : P.plan.Covered D.m η α C)
     (box : ∀ s ∈ C, U s = D.box η s) (one : ∀ s ∈ C, v s = 1) : False := by
@@ -560,17 +582,24 @@ theorem Present.top (h : P.Present D η V b U α C v g)
     rw [← box s hs] at low
     have le : α i ≤ D.m s i - η := (h.minima s hs).lower _ (subset_closure low) i
     linarith only [le,full i hn s hs]
-  have ev : ∀ᶠ r in 𝓝[>] (0 : ℝ), ∀ s ∈ C, ∀ hr : 0 < r,
-      (P.plan.game r hr).Tested G C s ∧ v s ≤ (P.plan.game r hr).number G C s :=
-    eventually_all.mpr fun s => eventually_all.mpr fun hs =>
-      ((h.ready.passes hs).and (h.carry s hs)).mono fun _ h' hr => ⟨h'.1 hr,h'.2 hr⟩
+  -- Restrict before choosing the cutoff. The usual restriction lemma then
+  -- supplies the exit tests on B, with the same selected equilibrium sets.
+  obtain ⟨B,routes,κ,lt,bot⟩ := bottom_routes G D.m α η h.ne
+  have ready := h.ready.neutral bot lt
+  have ev : ∀ᶠ r in 𝓝[>] (0 : ℝ), ∀ s ∈ B, ∀ hr : 0 < r,
+      (P.plan.game r hr).Tested G B s ∧ v s ≤ (P.plan.game r hr).number G B s := by
+    refine B.eventually_all.mpr fun s hs => ?_
+    have carry := Scheme.neutral_carries h.ready.toCorrect bot lt hs (h.carry s (bot.2.1 hs))
+    exact ((ready.passes hs).and carry).mono fun _ h' hr => ⟨h'.1 hr,h'.2 hr⟩
   obtain ⟨r,hp,hr⟩ := (ev.and (show ∀ᶠ r : ℝ in 𝓝[>] 0, 0 < r from self_mem_nhdsWithin)).exists
-  obtain ⟨s,hs,sol⟩ := (h.ready.toCorrect.sound hr).top h.ne
+  obtain ⟨s,hs⟩ := bot.1
+  apply h.live s (bot.2.1 hs)
+  exact (ready.toCorrect.sound hr).top
     (fun i => by simpa only [Scheme.game,Scheme.costs,tight i,↓reduceIte]
       using P.plan.weight_pos hr i)
     (fun s hs => (hp s hs hr).1)
-    (fun s hs => ne_of_gt (zero_lt_one.trans_eq (one s hs).symm |>.trans_le (hp s hs hr).2))
-  exact h.live s hs sol
+    (fun s hs => ne_of_gt (zero_lt_one.trans_eq (one s (bot.2.1 hs)).symm |>.trans_le
+      (hp s hs hr).2)) routes s hs
 
 end File
 end
