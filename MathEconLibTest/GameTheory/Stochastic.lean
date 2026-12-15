@@ -85,7 +85,10 @@ example {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
     exact hb t (same s a b t ht))
   exact ⟨v, hv⟩
 
-example : ∃ v, machine.IsUniformEquilibriumPayoff v := machine.exists_uniformEquilibriumPayoff
+-- The optional start action prevents a closed singleton. Its destination is fixed.
+example : ∃ v, machine.IsUniformEquilibriumPayoff v := by
+  obtain ⟨v, _, hv⟩ := machine.uniform_of_two_states (by simp)
+  exact ⟨v, hv⟩
 
 -- Spell out both deviation guarantees independently of the library's predicates.
 public theorem uniform_guarantees {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
@@ -105,6 +108,8 @@ public theorem uniform_guarantees {I S : Type} [Fintype I] [DecidableEq I] [Fint
 
 #print axioms Game.uniform_equilibrium
 #print axioms Game.Data.hardest_states
+#print axioms Game.uniform_of_common_exit
+#print axioms Game.uniform_of_two_states
 #print axioms Game.uniform_of_closed_subsets
 
 end

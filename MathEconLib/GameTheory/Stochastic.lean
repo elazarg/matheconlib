@@ -22,7 +22,9 @@ Everyone observes the joint action and successor state. Rewards are arbitrary re
 * `Game.Data.hardest_states` isolates the equality case that prevents a direct
   backward induction.
 * `Game.exists_statewise_of_closed` solves one state of every nonempty closed set.
-* `Game.uniform_of_closed_subsets` gives a shorter proof under a transition condition.
+* `Game.uniform_of_common_exit` allows the probability of leaving to depend on the moves
+  while keeping the conditional destination law fixed. This gives direct proofs of
+  `Game.uniform_of_two_states` and `Game.uniform_of_closed_subsets`.
 
 This adapts the Lean proof of Theorem 1.1 in Yannik Ole Schiffner (2026),
 [*Uniform equilibrium in finite stochastic games*][1]. It allows any uniform bound

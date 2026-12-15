@@ -36,6 +36,9 @@ theorem Data.hardest_states (D : G.Data) (unresolved : ∃ s, ¬ G.Statewise s) 
       ∃ (a : ℝ) (B : Finset S) (w : I → ℝ), B.Nonempty ∧
         (∀ t, ¬ G.Statewise t → G.cost 0 t (u t) ≤ a) ∧
         ∀ s ∈ B, ¬ G.Statewise s ∧ G.cost 0 s (u s) = a ∧ u s = w ∧
+          (∀ p : Law S, (fun i => p.mean (fun t => u t i)) ∈ D.box 0 s →
+            G.cost 0 s (fun i => p.mean (fun t => u t i)) ≤
+              p.mean (fun t => G.live (G.cost 0) t (u t)) → ∀ t, 0 < p.mass t → t ∈ B) ∧
           (eqSet (G.ordinary s u)).Nonempty ∧
           ∀ x ∈ eqSet (G.ordinary s u), G.Stays B x ∧ G.output u x = w := by
   classical
@@ -86,28 +89,30 @@ theorem Data.hardest_states (D : G.Data) (unresolved : ∃ s, ¬ G.Statewise s) 
   obtain ⟨open_v, val⟩ := level v (sub hv)
   have cont : Continuous (G.ordinary v u) :=
     (G.continuous_ordinary v).comp (continuous_const.prodMk continuous_id)
-  refine ⟨open_v,(good v open_v).2.trans val, common v hv,eqSet_nonempty cont,fun x hx => ?_⟩
-  have step : G.cost 0 v (G.output u x) ≤ (transition G x).mean F := by
+  have closed (p : Law S) (mem : (fun i => p.mean (fun t => u t i)) ∈ D.box 0 v)
+      (step : G.cost 0 v (fun i => p.mean (fun t => u t i)) ≤
+        p.mean (fun t => G.live (G.cost 0) t (u t))) : ∀ t, 0 < p.mass t → t ∈ B := by
     have eq (t) : G.live (G.cost 0) t (u t) = F t := by
       by_cases h : G.Statewise t
       · simp [live,F,h]
       simp [live,F,h,(good t h).2]
+    simp only [eq] at step
+    have bound (t) (_ : 0 < p.mass t) := maxF t (mem_univ _)
+    have top := p.at_ceiling ((val.ge.trans ((hz v).2 mem)).trans step) bound
+    apply stay v hv p (fun t h => mem_filter.mpr ⟨mem_univ _,top t h⟩)
+    rw [show K v = _ from ite_eq_right open_v]
+    exact ⟨mem, le_antisymm (step.trans ((p.mono_support bound).trans_eq
+      (p.const _)) |>.trans_eq val.symm) ((hz v).2 mem)⟩
+  refine ⟨open_v,(good v open_v).2.trans val, common v hv,closed,eqSet_nonempty cont,fun x hx => ?_⟩
+  have st : G.Stays B x := by
+    apply closed _ (input.output le_rfl hx)
+    change G.cost 0 v (G.output u x) ≤ (transition G x).mean _
     rw [transition_mean]
-    simpa only [forecast,add_zero,eq] using
+    simpa only [forecast,add_zero] using
       (input.feasible le_rfl zero_le_one hx).shifted_cost D.caps le_rfl zero_le_one
         (z := 0) (by simp)
-  have mem := input.output le_rfl hx
-  have lo := val.ge.trans ((hz v).2 mem)
-  have bound (t) (_ : 0 < (transition G x).mass t) := maxF t (mem_univ _)
-  have top := (transition G x).at_ceiling (lo.trans step) bound
-  have y : G.output u x ∈ K v := by
-    rw [show K v = _ from ite_eq_right open_v]
-    exact ⟨mem, le_antisymm (step.trans (((transition G x).mono_support bound).trans_eq
-      ((transition G x).const _)) |>.trans_eq val.symm) ((hz v).2 mem)⟩
-  have closed : G.Stays B x :=
-    stay v hv _ (fun t h => mem_filter.mpr ⟨mem_univ _,top t h⟩) y
-  refine ⟨closed,funext fun i => ?_⟩
+  refine ⟨st,funext fun i => ?_⟩
   exact ((transition G x).congr_support (f := fun t => u t i) (g := fun _ => u r i)
-    (fun t h => congrFun (common t (closed t h)) i)).trans ((transition G x).const _)
+    (fun t h => congrFun (common t (st t h)) i)).trans ((transition G x).const _)
 
 end MathEconLib.GameTheory.Stochastic.Game

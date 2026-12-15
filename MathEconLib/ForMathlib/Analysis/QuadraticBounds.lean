@@ -64,6 +64,38 @@ theorem exists_positive_exposure {S : Type*} {H : Finset S} (hne : H.Nonempty)
   by_contra! h
   exact neq (sub_eq_zero.mp (sq_eq_zero (by linarith only [step, far t ht, h])))
 
+/-- A positive linear functional can expose a single vector while strictly
+separating it from any benchmark beaten in at least one coordinate. -/
+theorem exists_positive_exposure_above {S : Type*} {H : Finset S}
+    {m : S → I → ℝ} {R : ℝ} (bound : ∀ s ∈ H, ∀ i, |m s i| ≤ R)
+    {b : I → ℝ} {s : S} (hs : s ∈ H) {k : I} (hk : b k < m s k) :
+    ∃ u ∈ H, ∃ l : I → ℝ, (∀ i, 0 < l i) ∧ tilt l (b - m u) < 0 ∧
+      ∀ t ∈ H, m t ≠ m u → tilt l (m t - m u) < 0 := by
+  classical
+  let f (v : I → ℝ) (i : I) := v i + R + 1
+  obtain ⟨z,hz,large⟩ := exists_gt (max 0 (sq (f b) / (m s k - b k))) |>.imp
+    (fun _ h => max_lt_iff.mp h)
+  let F (v : I → ℝ) := sq (f v) + 2 * z * v k
+  have better : F b < F (m s) := by
+    unfold F
+    have gap := (div_lt_iff₀ (sub_pos.mpr hk)).mp large
+    nlinarith only [gap, sq_pos (f (m s)), mul_pos hz (sub_pos.mpr hk)]
+  obtain ⟨u,hu,far⟩ := H.exists_max_image (fun t => F (m t)) ⟨s,hs⟩
+  let l := fun i => f (m u) i + if i = k then z else 0
+  have strict (v : I → ℝ) (low : F v ≤ F (m u)) (ne : v ≠ m u) : tilt l (v - m u) < 0 := by
+    have step := sq_step (f (m u)) (f v)
+    rw [show (fun i => f v i - f (m u) i) = v - m u by funext i; simp [f]] at step
+    rw [show tilt l (v - m u) = tilt (f (m u)) (v - m u) + z * (v k - m u k) by
+      simp [tilt,l,add_mul,sum_add_distrib,ite_mul]]
+    by_contra! h
+    unfold F at low
+    exact ne (sub_eq_zero.mp (sq_eq_zero (by linarith only [step,low,h])))
+  have lower := better.trans_le (far s hs)
+  refine ⟨u,hu,l,fun i => ?_,strict b lower.le (fun h => lower.ne (congrArg F h)),
+    fun t ht => strict _ (far t ht)⟩
+  exact add_pos_of_pos_of_nonneg (by unfold f; linarith [(abs_le.mp (bound u hu i)).1])
+    (by split <;> first | exact hz.le | exact le_rfl)
+
 theorem quad_lower {c : ℝ} (hc : 0 < c) {p : I → ℝ} (hp : ∀ i, |p i| ≤ c) (u : I → ℝ) :
     -(Fintype.card I : ℝ) * c ≤ quad c p u := by
   simp only [quad, sq, tilt, mul_sum, ← sum_add_distrib]
