@@ -179,32 +179,32 @@ theorem mean_abs_le {T : Type} [Fintype T] (p : Law T) {g h : T → ℝ}
     rw [abs_mul,abs_of_nonneg (p.pos t)]
     exact mul_le_mul_of_nonneg_left (cmp t) (p.pos t))
 
+/-- Center at the new mean. The normalizing factor then multiplies zero,
+so the estimate needs no lower bound on the weights. -/
 theorem tilt_marginal {T : Type} [Fintype T]
-    (x y : Law T) (α : T → ℝ) {L V : ℝ} (hl : 0 < L)
-    (low : ∀ t, L ≤ α t) (var : x.mean (fun t => |α t - 1|) ≤ V)
+    (x y : Law T) (α : T → ℝ) {V : ℝ} (var : x.mean (fun t => |α t - 1|) ≤ V)
     (eq : ∀ t, y.mass t * x.mean α = x.mass t * α t)
     (f : T → ℝ) (B : ℝ) (hb : 0 ≤ B) (hf : ∀ t, |f t| ≤ B) :
-    |y.mean f - x.mean f| ≤ 2 * B * V / L := by
-  have pos : L ≤ x.mean α := (x.const L).symm.le.trans (x.mono low)
-  have change : (y.mean f - x.mean f) * x.mean α =
-      x.mean (fun t => (α t - 1) * (f t - x.mean f)) := by
-    have id : y.mean f * x.mean α = x.mean (fun t => α t * f t) := by
+    |y.mean f - x.mean f| ≤ 2 * B * V := by
+  let g := fun t => f t - y.mean f
+  have zero : x.mean (fun t => α t * g t) = 0 := by
+    have id : y.mean g * x.mean α = x.mean (fun t => α t * g t) := by
       rw [Law.mean,sum_mul]
       exact sum_congr rfl fun t _ => by rw [mul_right_comm,eq,mul_assoc]
-    have point (t : T) : (α t - 1) * (f t - x.mean f) =
-        α t * f t - x.mean f * α t - f t + x.mean f := by ring
-    simp only [point,Law.add,Law.sub,Law.const,Law.smul]
-    rw [sub_mul,id]
-    ring
-  have bound (t : T) :
-      |(α t - 1) * (f t - x.mean f)| ≤ 2 * B * |α t - 1| := by
-    rw [abs_mul,mul_comm]
-    exact mul_le_mul_of_nonneg_right ((abs_sub _ _).trans
-      (by linarith only [hf t,x.bound hf])) (abs_nonneg _)
-  have h := mean_abs_le x bound
-  rw [← change,abs_mul,abs_of_pos (hl.trans_le pos),Law.smul] at h
-  exact (le_div_iff₀ hl).mpr ((mul_le_mul_of_nonneg_left pos (abs_nonneg _)).trans
-    (h.trans (mul_le_mul_of_nonneg_left var (by positivity))))
+    rw [← id]
+    unfold g
+    rw [Law.sub, Law.const, sub_self, zero_mul]
+  have change : x.mean (fun t => (α t - 1) * g t) = y.mean f - x.mean f := by
+    simp only [sub_mul,one_mul,Law.sub,zero]
+    unfold g
+    rw [Law.sub,Law.const,zero_sub,neg_sub]
+  have h := mean_abs_le x (g := fun t => (α t - 1) * g t)
+    (h := fun t => 2 * B * |α t - 1|) (fun t => by
+      rw [abs_mul,mul_comm]
+      exact mul_le_mul_of_nonneg_right ((abs_sub _ _).trans
+        (by linarith only [hf t,y.bound hf])) (abs_nonneg _))
+  rw [change,Law.smul] at h
+  exact h.trans (mul_le_mul_of_nonneg_left var (by positivity))
 
 variable {P : Type} [TopologicalSpace P]
 theorem cont_mean {Z : Type} [Fintype Z] {p : P → Law Z} {f : P → Z → ℝ}

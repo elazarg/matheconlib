@@ -27,58 +27,39 @@ variable {G : Game A} {s : S} {C B : Finset S} {η c b : ℝ} {D : G.Data}
     {w α : I → ℝ} {V : S → (I → ℝ) → ℝ} {x : Mix A s}
     {u : S → I → ℝ} {a : Joint A s} {J : Finset I} {q : ℝ} {ρ : Law S}
 
-/-! The density bounds can depend on the fixed cutoff. Only the
-total change in a marginal needs to vanish with the exit probability. -/
+/-! Only actions with conditional exit probability above the cutoff can
+be reweighted. On average their contribution is bounded by the exit
+probability divided by the cutoff. -/
 section
 namespace Device
-variable (T : Device I S) (G : Game A)
-
-theorem bounds : ∃ L M : ℝ, 0 < L ∧ 1 ≤ M ∧ ∀ s (x : Mix A s) i k d,
-    L ≤ T.factor G x i k d ∧ T.factor G x i k d ≤ M := by
-  have small : ∀ᶠ l : ℝ in 𝓝[>] 0, ∀ i k, l ≤ T.ratio i k := by
-    refine eventually_all.mpr fun i => eventually_all.mpr fun k => ?_
-    exact mem_nhdsWithin_of_mem_nhds (ge_mem_nhds (T.positive i k))
-  obtain ⟨l,hl,hp,ho⟩ := (small.and ((show ∀ᶠ l : ℝ in 𝓝[>] 0, 0 < l from self_mem_nhdsWithin).and
-    (show ∀ᶠ l : ℝ in 𝓝[>] 0, l ≤ 1 from mem_nhdsWithin_of_mem_nhds
-      (ge_mem_nhds zero_lt_one)))).exists
-  have large : ∀ᶠ M : ℝ in atTop, ∀ i k, T.ratio i k ≤ M :=
-    eventually_all.mpr fun _ => eventually_all.mpr fun _ => eventually_ge_atTop _
-  obtain ⟨M,hM,one⟩ := (large.and (eventually_ge_atTop 1)).exists
-  exact ⟨l,M,hp,one,fun _ _ i k _ =>
-    ⟨le_interp (ramp_mem _ _) ho (hl i k),interp_le (ramp_mem _ _) one (hM i k)⟩⟩
-
-theorem bounded : ∃ K : ℝ, 0 ≤ K ∧ ∀ s (x : Mix A s) i j d,
-    (T.tilt G x i j).mass d ≤ K * (x j).mass d := by
-  obtain ⟨L,M,hl,hm,bd⟩ := T.bounds G
-  have pm := zero_le_one.trans hm
-  refine ⟨M/L,div_nonneg pm hl.le,?_⟩
-  intro s x i k d
-  have le : L ≤ (x k).mean (T.factor G x i k) :=
-    ((x k).const L).symm.le.trans ((x k).mono (fun a => (bd _ x i k a).1))
-  have di : T.density G x i k d ≤ M/L :=
-    (div_le_div_iff₀ (T.normal_pos G x i k) hl).mpr
-      (mul_le_mul (bd s x i k d).2 le hl.le pm)
-  exact (mul_le_mul_of_nonneg_left di ((x k).pos d)).trans_eq (mul_comm _ _)
-
-variable {T} {m : S → I → ℝ}
+variable {T : Device I S} {m : S → I → ℝ}
 
 theorem Sound.control (h : T.Sound m η α C) (G : Game A) :
     ∃ K : ℝ, 0 ≤ K ∧ ∀ s (x : Mix A s) i, TiltBound G C x (T.tilt G x i) K := by
-  obtain ⟨L,M,hl,hm,bd⟩ := T.bounds G
-  have pm := zero_le_one.trans hm
+  have large : ∀ᶠ M : ℝ in atTop, ∀ i k, |T.ratio i k - 1| ≤ M :=
+    eventually_all.mpr fun _ => eventually_all.mpr fun _ => eventually_ge_atTop _
+  obtain ⟨M,hm,hM⟩ := ((eventually_ge_atTop 0).and large).exists
   have hr := T.pos
-  refine ⟨Fintype.card I * (2*(M/T.r)/L),by positivity,?_⟩
-  intro s x i
-  refine tilt_bound x _ (T.factor G x i) hr hl pm (fun k d => (bd _ x i k d).1)
-    ?_ ?_ (T.tilt_eq G x i)
-  · intro k d
-    obtain ⟨lo,hi⟩ := bd s x i k d
-    exact abs_le.mpr ⟨by linarith, by linarith⟩
-  intro k d hd
-  rw [← chance_eq]
-  have hi : T.r ≤ T.risk G x k d := le_of_not_gt fun lt =>
-    hd (by rw [factor,ramp_zero hr lt.le,interp_zero])
-  exact hi.trans ((G.response x k d).mono (h.ray k))
+  refine ⟨Fintype.card I * (2 * (M/T.r)),by positivity,?_⟩
+  intro s x i f B hb hf
+  have var (k : I) : (x k).mean (fun d => |T.factor G x i k d - 1|) ≤
+      (M/T.r) * hazard G C x := by
+    rw [hazard_prob,disintegrate k,← Law.smul]
+    refine Law.mono _ fun d => ?_
+    by_cases le : T.risk G x k d ≤ T.r
+    · rw [factor,ramp_zero hr le,interp_zero,sub_self,abs_zero]
+      exact mul_nonneg (by positivity) (Law.nonneg _ (esc_nonneg _))
+    have high : T.r ≤ (play k x d).mean (Esc G C s) := by
+      rw [← chance_eq]
+      exact (le_of_not_ge le).trans ((G.response x k d).mono (h.ray k))
+    have step := mul_le_mul_of_nonneg_left high (div_nonneg hm hr.le)
+    rw [div_mul_cancel₀ _ hr.ne'] at step
+    rw [show T.factor G x i k d - 1 = ramp T.r (T.risk G x k d) * (T.ratio i k - 1) by
+          unfold factor interp; ring,abs_mul,abs_of_nonneg (ramp_mem _ _).1]
+    exact (mul_le_of_le_one_left (abs_nonneg _) (ramp_mem _ _).2).trans ((hM i k).trans step)
+  have bound (k : I) (g : A s k → ℝ) (hg : ∀ a, |g a| ≤ B) :=
+    tilt_marginal (x k) _ _ (var k) (T.tilt_eq G x i k) g B hb hg
+  exact (tilt_product x _ bound f hf).trans_eq (by ring)
 
 /-- Departure tests at equilibria that stay inside the set. -/
 def Tested (T : Device I S) (G : Game A) (C : Finset S) (s : S) :=
