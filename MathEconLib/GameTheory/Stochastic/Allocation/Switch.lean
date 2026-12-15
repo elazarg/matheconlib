@@ -236,7 +236,6 @@ end
 /-! A partially frozen tuple at one event. Later input changes preserve the
 indices already made positive. Single-component states are recorded separately
 because their indices can be evaluated at the completed tuple. -/
-section
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
 variable {G : Game A} {s : S} {D : G.Data}
 variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u v : S → I → ℝ}
@@ -361,15 +360,7 @@ theorem finish (h : H = ∅) :
   exact F.stable.self_of_nhds F.inputs (fun _ _ => rfl) _ (out _) hs he
 
 end Phase
-end
 
-section
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s : S} {D : G.Data}
-variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u v : S → I → ℝ}
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
 variable {F : Phase D η c V a U n w H u W} {z : S → I → ℝ} {M : S → Set (I → ℝ)}
 
 namespace Phase
@@ -393,9 +384,9 @@ structure Step (F : Phase D η c V a U n w H u W) (R : Finset S)
   stable : ∀ᶠ v in 𝓝 z, D.Inputs η v → (∀ t ∈ R, v t = z t) →
     ∀ s ∈ R, 0 < G.allocation s v (M s)
 
-theorem Step.smaller (r : F.Step R z M) : (H \ R).card < H.card := by
+theorem Step.smaller (r : F.Step R z M) : H \ R ⊂ H := by
   obtain ⟨s,hs⟩ := r.ne
-  exact Finset.card_lt_card ⟨Finset.sdiff_subset,
+  exact ⟨Finset.sdiff_subset,
     fun h => (Finset.mem_sdiff.mp (h (r.sub hs))).2 hs⟩
 
 theorem Step.advance (r : F.Step R z M) :
@@ -474,17 +465,9 @@ theorem transient (F : Phase D η c V a U n w H u W)
   exact hv.2 hi
 
 end Phase
-end
 
 /-! A binary block can be frozen after any choice passing the switching
 tests. In particular there is always a choice preserving positivity alone. -/
-section
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s : S} {D : G.Data}
-variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u v : S → I → ℝ}
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
 
 namespace Phase
 
@@ -562,38 +545,6 @@ def side (X : Finset S) (s : S) := if s ∈ X then L.pos s else L.neg s
 /-- Continuation payoffs obtained by assigning the branch representatives. -/
 def labels (X : Finset S) := Block.paint R X L.z₁ L.z₀ u
 
-theorem mono (s : S) (h : X ⊆ Y) : L.rowValue s X ≤ L.rowValue s Y := by
-  unfold rowValue
-  apply add_le_add_right
-  apply Nat.cast_le.mpr
-  apply Finset.card_le_card
-  intro M hm
-  obtain ⟨hm,hx⟩ := Finset.mem_filter.mp hm
-  exact Finset.mem_filter.mpr ⟨hm,(G.switchRow s L.e M).mono h hx⟩
-
-theorem positive :
-    ∃ X ⊆ R, ∀ s ∈ R, 0 < L.value s X := by
-  let Good (X : Finset S) := X ⊆ R ∧ ∀ s ∈ X, 0 < L.rowValue s X
-  obtain ⟨X,hx,hmax⟩ := Finset.exists_max_image (R.powerset.filter Good) Finset.card
-    ⟨∅,by simp [Good]⟩
-  obtain ⟨hxr,hg⟩ := (Finset.mem_filter.mp hx).2
-  refine ⟨X,hxr,fun s hs => ?_⟩
-  unfold value
-  split
-  · exact hg _ ‹_›
-  next hn =>
-    by_contra! h
-    have hpos := F.event.pos _ (F.unsolved _ (L.block.sub hs))
-    have hi := Finset.insert_subset_iff.mpr ⟨hs,hxr⟩
-    have hgood : Good (insert s X) := by
-      refine ⟨hi,fun t ht => lt_of_lt_of_le ?_ (L.mono t (Finset.subset_insert s X))⟩
-      rcases Finset.mem_insert.mp ht with rfl | ht
-      · exact hpos.trans_le (sub_nonpos.mp h)
-      exact hg t ht
-    have hh := hmax _ (Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr hi,hgood⟩)
-    rw [Finset.card_insert_of_notMem hn] at hh
-    exact (Nat.not_succ_le_self _ hh)
-
 theorem freeze (h : ∀ s ∈ R, 0 < L.value s X) :
     F.Step R (L.labels X) (L.side X) := by
   refine ⟨L.block.bottom.1,L.block.sub,fun t ht => by simp [labels,Block.paint,ht],
@@ -613,7 +564,6 @@ theorem freeze (h : ∀ s ∈ R, 0 < L.value s X) :
 
 end Switch
 end Phase
-end
 
 end MathEconLib.GameTheory.Stochastic.Game
 end

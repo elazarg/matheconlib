@@ -109,40 +109,31 @@ def Tuple (D : G.Data) (η : ℝ) (V : S → (I → ℝ) → ℝ) (a : ℝ)
     (¬ G.Statewise t → U t ∈ parts (below (V t) (D.lo η t) (G.high t) a))
 
 namespace Tuple
+section
+omit [∀ s i, Nonempty (A s i)]
 
-omit [∀ s i, Nonempty (A s i)] in
-theorem nonempty (h : D.Tuple η V a U) (t : S) : (U t).Nonempty := by
+theorem connected (h : D.Tuple η V a U) (t : S) : IsConnected (U t) := by
   by_cases ht : G.Statewise t
   · rw [(h t).1 ht]
-    exact Set.singleton_nonempty _
-  exact part_nonempty ((h t).2 ht)
+    exact isConnected_singleton
+  exact ⟨part_nonempty ((h t).2 ht), part_preconnected ((h t).2 ht)⟩
 
-omit [∀ s i, Nonempty (A s i)] in
-theorem preconnected (h : D.Tuple η V a U) : IsPreconnected (Set.univ.pi U) := by
-  refine isPreconnected_univ_pi fun t => ?_
-  by_cases ht : G.Statewise t
-  · rw [(h t).1 ht]
-    exact isPreconnected_singleton
-  exact part_preconnected ((h t).2 ht)
+theorem preconnected (h : D.Tuple η V a U) : IsPreconnected (Set.univ.pi U) :=
+  isPreconnected_univ_pi fun t => (h.connected t).isPreconnected
 
 /-- An arbitrary point of the chosen region. -/
-def pick (h : D.Tuple η V a U) (t : S) : I → ℝ := (h.nonempty t).choose
+def pick (h : D.Tuple η V a U) (t : S) : I → ℝ := (h.connected t).nonempty.choose
 
-omit [∀ s i, Nonempty (A s i)] in
 theorem pick_mem (h : D.Tuple η V a U) (t : S) : h.pick t ∈ U t :=
-  (h.nonempty t).choose_spec
+  (h.connected t).nonempty.choose_spec
 
-omit [∀ s i, Nonempty (A s i)] in
 theorem inputs (h : D.Tuple η V a U) (hu : ∀ t, u t ∈ U t) : D.Inputs η u := by
   intro t
-  constructor
-  · intro ht
-    simpa only [(h t).1 ht, Set.mem_singleton_iff] using hu t
-  intro ht
+  refine ⟨fun ht => ?_,fun ht => ?_⟩
+  · simpa only [(h t).1 ht, Set.mem_singleton_iff] using hu t
   rw [D.box_eq]
   exact (part_subset ((h t).2 ht) (hu t)).1
 
-omit [∀ s i, Nonempty (A s i)] in
 theorem outputs (h : D.Tuple η V a U) (H : G.Landscape D η c V)
     (ha : 0 < a) (hu : ∀ t, u t ∈ U t) (s : S) :
     G.mapsTo s u (below (V s) (D.lo η s) (G.high s) a) := by
@@ -151,6 +142,8 @@ theorem outputs (h : D.Tuple η V a U) (H : G.Landscape D η c V)
   exact ⟨D.box_eq η s ▸ hw.output H.small.1.le hx,
     H.potential.strict H.small.1.le H.small.2.le hw hx ha
       (fun t ht => (part_subset ((h t).2 ht) (hu t)).2)⟩
+
+end
 
 /-- Index computed at a representative of the tuple. -/
 def N (h : D.Tuple η V a U) (s : S) := G.allocation s h.pick (U s)
@@ -161,11 +154,6 @@ theorem N_eq (h : D.Tuple η V a U) (H : G.Landscape D η c V)
   allocation_constant h.preconnected (H.potential.smooth s).continuous ((h s).2 hs)
     (fun _ hw => h.outputs H ha (fun t => hw t (Set.mem_univ _)) s)
     (fun t _ => h.pick_mem t) (fun t _ => hu t)
-
-theorem isolated (h : D.Tuple η V a U) (H : G.Landscape D η c V)
-    (ha : 0 < a) (hu : ∀ t, u t ∈ U t) (hs : ¬ G.Statewise s) :
-    Isolated (G.ordinary s u) (G.selected s u (U s)) :=
-  isolated_selected (H.potential.smooth s).continuous ((h s).2 hs) (h.outputs H ha hu s)
 
 end Tuple
 end Data
@@ -207,10 +195,8 @@ def Upper (D : G.Data) (η : ℝ) (V : S → (I → ℝ) → ℝ) (a : ℝ)
 omit [∀ s i, Nonempty (A s i)] in
 theorem Upper.inputs (h : D.Upper η V a U) (hu : ∀ t, u t ∈ U t) : D.Inputs η u := by
   intro t
-  constructor
-  · intro ht
-    simpa only [(h t).1 ht, Set.mem_singleton_iff] using hu t
-  intro ht
+  refine ⟨fun ht => ?_,fun ht => ?_⟩
+  · simpa only [(h t).1 ht, Set.mem_singleton_iff] using hu t
   rw [D.box_eq]
   exact (part_subset ((h t).2 ht) (hu t)).1
 
@@ -289,15 +275,6 @@ theorem initial (H : G.Landscape D η c V)
   intro x hx
   simp only [U,hs,↓reduceIte]
   exact (h.inputs h.pick_mem).output H.small.1.le hx
-
-theorem eventually_initial (H : G.Landscape D η c V) :
-    ∀ᶠ a : ℝ in atTop, ∃ U, ∃ h : D.Tuple η V a U, ∀ s, ¬ G.Statewise s → h.N s = 1 := by
-  have h : ∀ᶠ a in atTop, ∀ s, ∀ x ∈ D.box η s, V s x < a := by
-    rw [eventually_all]
-    intro s
-    obtain ⟨b,hb⟩ := ((D.box_compact η s).image (H.potential.smooth s).continuous).bddAbove
-    exact (eventually_gt_atTop b).mono fun _ ha x hx => (hb (Set.mem_image_of_mem _ hx)).trans_lt ha
-  exact h.mono (fun _ ha => initial H ha)
 
 end Data
 end

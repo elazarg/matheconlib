@@ -163,20 +163,6 @@ theorem small {Y : Type} [TopologicalSpace Y] {y : Y} {v : Y → Mix A s}
     _ ≤ _ := mul_le_mul_of_nonneg_left (le_of_lt hz) ((v z i).pos d)
 
 end Wall
-end MathEconLib.GameTheory.Stochastic.Game.Saddle
-end
-
-open MathEconLib.BrouwerDegree
-
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Saddle
-open Finset Filter Topology Discounted Occupation Index Nested Guardian Game.Top
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {D : G.Data} {C : Finset S}
-variable {m : S → I → ℝ} {M : ∀ i, Finset (A s i)} {x z : Mix A s}
-variable {α : I → ℝ} {η : ℝ} {T : Device I S}
 
 /-- Modified score rule for the local comparison. -/
 def replace (T : Device I S) (G : Game A) (z : Mix A s) (k : I) (J : Finset I)

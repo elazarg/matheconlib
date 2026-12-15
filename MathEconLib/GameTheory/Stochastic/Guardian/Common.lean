@@ -24,14 +24,13 @@ namespace MathEconLib.GameTheory.Stochastic.Game.Guardian
 
 /-! Communication is tested at all retained corners, even if a given
 protecting distribution assigns some of them zero probability. -/
-section
-open Finset Filter Topology Discounted Game.Occupation Game.Top Index
+open Finset Filter Topology Discounted Game.Occupation Game.Top Index Morse
 
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {s t : S}
 variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
 variable {M : ∀ i, Finset (A s i)} {x : Mix A s} {a : Joint A s}
-variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η b : ℝ} {α : I → ℝ}
+variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η b r : ℝ} {α w : I → ℝ}
 
 /-- Upper threshold for the coordinate at the current slack. -/
 def ceiling (α : I → ℝ) (η : ℝ) (i : I) := α i + η
@@ -114,20 +113,10 @@ theorem Layer.region (L : Layer G D.m (ceiling α η) C J)
     unfold ceiling
     linarith only [land.small.1]
 
-end
-
 /-! The strengthened guardian certificate. Witnesses may depend both on
 the outside action and on the protecting distribution. Tests are stated
 in unnormalized form so that they can be passed through a limit. -/
-section
-open Finset Filter Topology Discounted Game.Occupation Game.Top Index Morse
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {s t : S}
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
-variable {M : ∀ i, Finset (A s i)} {x : Mix A s} {a : Joint A s}
-variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η b : ℝ} {α : I → ℝ}
-variable {U : S → Set (I → ℝ)} {J : Menu A} {u : S → I → ℝ}
+variable {U : S → Set (I → ℝ)} {u : S → I → ℝ}
 
 /-- Continuation labels respecting the regions outside the set. -/
 def Exterior (D : G.Data) (η : ℝ) (U : S → Set (I → ℝ))
@@ -141,6 +130,12 @@ def excess (G : Game A) (C : Finset S) (α : I → ℝ)
     (u : S → I → ℝ) (x : Mix A s) (i : I) (d : A s i) :=
   (transition G (Function.update x i (pointMass d))).mean fun t =>
     if t ∈ C then 0 else u t i - α i
+
+theorem continuous_excess_label (G : Game A) (C : Finset S) (α : I → ℝ)
+    (x : Mix A s) (i : I) (d : A s i) :
+    Continuous (fun v => excess G C α v x i d) := by
+  refine cont_mean continuous_const fun t => ?_
+  by_cases ht : t ∈ C <;> simp only [ht,↓reduceIte] <;> fun_prop
 
 /-- Mixed choices in the rectangle satisfying the tight controller test. -/
 def Allowed (G : Game A) (m : S → I → ℝ) (c : I → ℝ) (s : S)
@@ -166,16 +161,20 @@ structure Network (G : Game A) (C : Finset S) (J : Menu A) : Prop where
     ∀ i d, d ∉ M i → ∃ t ∉ C, 0 < (G.move s (Function.update a i d)).mass t
   connect : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (Arc G J) s t
 
-/-- Network with lower face and deviation guarantees. -/
-structure Certificate (D : G.Data) (η : ℝ) (U : S → Set (I → ℝ)) (α : I → ℝ)
+/-- Certificate at the limit of an ascending family of levels. -/
+structure Arrival (D : G.Data) (η : ℝ) (U : S → Set (I → ℝ)) (α : I → ℝ)
     (C : Finset S) (J : Menu A) : Prop extends Network G C J where
   common : ∀ s ∈ C, ∀ t ∈ C, U s = U t
   inside : ∀ s ∈ C, U s ⊆ D.box η s
   minima : ∀ s ∈ C, Minima (U s) α
-  shared : ∀ s ∈ C, ∀ i, α i = D.lo η s i → ∀ t ∈ C, α i = D.lo η t i
   prepared : ∀ s ∈ C, ∀ M ∈ J s, ∃ x, Allowed G D.m (ceiling α η) s M x
   tests : ∀ s ∈ C, ∀ M ∈ J s, ∀ x, Allowed G D.m (ceiling α η) s M x →
     Strict D η U α C s M x
+
+/-- Network with lower face and deviation guarantees. -/
+structure Certificate (D : G.Data) (η : ℝ) (U : S → Set (I → ℝ)) (α : I → ℝ)
+    (C : Finset S) (J : Menu A) : Prop extends Arrival D η U α C J where
+  shared : ∀ s ∈ C, ∀ i, α i = D.lo η s i → ∀ t ∈ C, α i = D.lo η t i
 
 theorem Network.stay (N : Network G C J) (hs : s ∈ C) (hM : M ∈ J s)
     (ha : ∀ i, a i ∈ M i) (ht : 0 < (G.move s a).mass t) : t ∈ C := by
@@ -205,14 +204,13 @@ theorem Strict.outside (he : 0 < η) (box : ∀ t ∈ C, ∀ i, D.m t i ≤ ceil
   unfold ceiling
   linarith only [hu.lower he ht i]
 
-namespace Certificate
-variable (P : Certificate D η U α C J)
+namespace Arrival
+variable (P : Arrival D η U α C J)
 include P
 
 theorem box (hs : s ∈ C) : α ∈ D.box η s := by
-  rw [Data.box_eq]
   have sub := P.inside s hs
-  rw [Data.box_eq] at sub
+  rw [Data.box_eq] at sub ⊢
   exact (P.minima s hs).bounds sub
 
 theorem bound (s) (hs : s ∈ C) (i : I) : D.m s i ≤ ceiling α η i :=
@@ -228,21 +226,11 @@ theorem layer (he : 0 < η) : Layer G D.m (ceiling α η) C J := by
 theorem region (land : Landscape D η b V) : Region D η b V C α :=
   (P.layer land.small.1).region land P.active (fun _ hs => P.box hs) P.connect
 
-end Certificate
-end
+end Arrival
 
 /-! A weak witness at interior exterior labels still gives a strict
 minmax test. At any allowed product, every other tight player is
 protected against a unilateral change. -/
-section
-open Finset Filter Topology Discounted Game.Occupation Game.Top Index Morse
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {s t : S}
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
-variable {M : ∀ i, Finset (A s i)} {x : Mix A s} {a : Joint A s}
-variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η b : ℝ} {α : I → ℝ}
-variable {U : S → Set (I → ℝ)} {J : Menu A} {u : S → I → ℝ}
 
 /-- Weak version of the exterior deviation test. -/
 def Weak (D : G.Data) (η : ℝ) (U : S → Set (I → ℝ)) (α : I → ℝ)
@@ -341,20 +329,10 @@ theorem Allowed.protect [∀ s i, Nonempty (A s i)] (hm : Converges G m)
       R.box t (R.stays hx.1 t ht) j).trans (Law.const _ _).le)
   exact one_change b x _ (guaranteed hm ht) fix
     (fun z hz => ho _ _ (fun h => hz (single h))) low i hi d
-end
 
 /-! An indifferent exterior change would produce a feasible direction
 with negative derivative and zero owner component. The exclusion holds
 at stationary points and at first contacts, including simultaneous ones. -/
-section
-open Finset Filter Topology Discounted Game.Occupation Game.Top Index Morse
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {s t : S}
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
-variable {M : ∀ i, Finset (A s i)} {x : Mix A s} {a : Joint A s}
-variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η b r : ℝ} {α w : I → ℝ}
-variable {U : S → Set (I → ℝ)} {J : Menu A} {u : S → I → ℝ}
 variable {i : I} {d : A s i} {q : ℝ} {ρ : Law S}
 
 theorem excess_mean (h : G.Exit C (Function.update x i (pointMass d)) q ρ)
@@ -481,7 +459,6 @@ theorem first_contact (R : Region D η b V C α) (tu : D.Tuple η V r U)
   exact eq ▸ ne
 
 end Network
-end
 
 end MathEconLib.GameTheory.Stochastic.Game.Guardian
 end

@@ -225,23 +225,9 @@ theorem weighted (h : T.Sound D.m η α C) (hx : x ∈ rectangle M) (hs : s ∈ 
   simpa only [g,hh,↓reduceIte,score,f] using hq
 
 end Wall
-end MathEconLib.GameTheory.Stochastic.Game.Saddle
-end
-
-open MathEconLib.BrouwerDegree
-
 /-! The local zero-exit index at a saddle rectangle. First raise all
 outside scores to obtain a strict test. Then pull the varying player's
 internal mixture toward an arbitrary prescribed protective distribution. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Saddle
-open Finset Filter Topology Discounted Occupation Index Nested Guardian Game.Top
-open scoped Classical
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {D : G.Data} {C : Finset S}
-variable {m : S → I → ℝ} {M : ∀ i, Finset (A s i)} {x z : Mix A s}
-variable {α : I → ℝ} {η : ℝ} {T : Device I S}
 
 /-- Every excluded action has strictly negative score. -/
 def Strict (T : Device I S) (G : Game A) (s : S) (M : ∀ i, Finset (A s i)) (x : Mix A s) :=
@@ -260,11 +246,6 @@ def localIndex (T : Device I S) (G : Game A) (s : S) (M : ∀ i, Finset (A s i))
 namespace Wall
 variable (W : Wall G C s M)
 include W
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem local_eq : localSet T G s M = T.Z G C s ∩ rectangle M := by
-  ext x
-  exact ⟨fun hx => ⟨⟨hx.1,hazard_zero (W.stays hx.2)⟩,hx.2⟩,fun hx => ⟨hx.1.1,hx.2⟩⟩
 
 theorem stability (h : T.Sound D.m η α C) (loss : T.Loss G C s) (hs : s ∈ C)
     (p : Bool) (z : Mix A s) (hz : p = true → Allowed G D.m (ceiling α η) s M z) :
@@ -416,25 +397,9 @@ theorem index (h : T.Sound D.m η α C) (loss : T.Loss G C s) (hs : s ∈ C)
   exact Or.inr ⟨by rw [W.classify h loss hs hz,ite_eq_left (he _ hz)],⟨z,hz⟩,he⟩
 
 end Wall
-end MathEconLib.GameTheory.Stochastic.Game.Saddle
-end
-
-open MathEconLib.BrouwerDegree
-
 /-! Add the disjoint local saddle indices. With a fixed finite collection
 of rectangles, the sets contributing one can be held fixed on a cofinal
 set of cutoffs, hence the tests have simultaneous strict witnesses. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Saddle
-open Finset Filter Topology Discounted Occupation Index Nested Guardian Game.Top
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {D : G.Data} {C : Finset S}
-variable {m : S → I → ℝ} {M : ∀ i, Finset (A s i)} {x z : Mix A s}
-variable {α : I → ℝ} {η : ℝ} {T : Device I S}
-
-variable [∀ s i, Nonempty (A s i)]
 variable {J : Finset (∀ i, Finset (A s i))}
 
 /-- Local pieces of the equilibrium set for the index calculation. -/

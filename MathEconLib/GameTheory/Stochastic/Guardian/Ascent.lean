@@ -27,8 +27,7 @@ variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {s t : S}
 /-! Regular ascent with the same rows and the same exterior labels.
 At the endpoint all products protecting newly tight controllers pass
 the strict tests, before cutting the rows or restricting the states. -/
-section
-variable {G : Game A} {C : Finset S} {M : ∀ i, Finset (A s i)} {x : Mix A s}
+variable {G : Game A} {C B : Finset S} {M : ∀ i, Finset (A s i)} {x : Mix A s}
 variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η c a b r : ℝ} {α β : I → ℝ}
 variable {U W : S → Set (I → ℝ)} {J : Menu A} {F : Choice A}
 
@@ -154,23 +153,11 @@ theorem ascent : ∃ β, Arrival D η W β C J := by
   exact ⟨_,hu.grow R.sub,hh x hx⟩
 
 end Certificate
-end
 
 /-! Continuation through a level at which the member closures remain
 single components. Exterior components may acquire extra branches.
 The number of rows is preserved at every surviving state. -/
-section
-variable {G : Game A} {C B : Finset S} {M : ∀ i, Finset (A s i)} {x : Mix A s}
-variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η c a b : ℝ} {α β : I → ℝ}
-variable {U W : S → Set (I → ℝ)} {J : Menu A} {H : Finset I}
-
-theorem Arrival.region (P : Arrival D η U α C J) (land : Landscape D η c V) :
-    Region D η c V C α := by
-  refine (P.layer land.small.1).region land P.active ?_ P.connect
-  intro t ht
-  have sub := P.inside t ht
-  rw [Data.box_eq] at sub ⊢
-  exact (P.minima t ht).bounds sub
+variable {H : Finset I}
 
 theorem Pruned.floors (pr : Pruned G D.m (ceiling α η) C J B H) (hs : s ∈ B)
     (i : I) (he : α i = D.lo η s i) (t : S) (ht : t ∈ B) :
@@ -219,25 +206,25 @@ theorem advance (pr : Pruned G D.m (ceiling α η) C J B H)
   have old : β ∈ Q := near _ (part r hr) (meet r hr) _ hβ
   have layer := P.layer land.small.1
   have conv := D.floors.converges D.caps
-  refine ⟨β,pr.network P.toNetwork layer conv,same',?_,minima,?_,?_,?_⟩
+  refine ⟨β,⟨pr.network P.toNetwork layer conv,same',?_,minima,?_,?_⟩,?_⟩
   · intro s hs
     rw [Data.box_eq]
     exact (part_subset (part s hs)).trans Set.inter_subset_left
-  · intro s hs i hi t ht
-    exact (floors t ht i).mpr (pr.floors hs i ((floors s hs i).mp hi) t ht)
   · intro s hs M hM
     obtain ⟨N,hN,rfl⟩ := mem_image.mp hM
     obtain ⟨x,hx⟩ := (layer.contact s (pr.sub hs) N hN).kept_test conv
     exact ⟨x,hx.move (fun i h => floor_iff.mpr ((floors s hs i).mp (floor_iff.mp h)))⟩
-  intro s hs M hM x hx i d hd
-  obtain ⟨N,hN,rfl⟩ := mem_image.mp hM
-  have hx' := hx.move (γ := ceiling α η)
-    (fun j h => floor_iff.mpr ((floors s hs j).mpr (floor_iff.mp h)))
-  have ht := (layer.contact s (pr.sub hs) N hN).old_test conv hx'
-  by_cases hin : d ∈ N i
-  · exact P.omitted land tu tw hb sub pr hs hN (fun j => (floors s hs j).mpr) ht.1 hin hd
-  obtain ⟨u,hu,low⟩ := old s (pr.sub hs) N hN i d hin
-  exact ⟨u,hu.grow sub,low x ht⟩
+  · intro s hs M hM x hx i d hd
+    obtain ⟨N,hN,rfl⟩ := mem_image.mp hM
+    have hx' := hx.move (γ := ceiling α η)
+      (fun j h => floor_iff.mpr ((floors s hs j).mpr (floor_iff.mp h)))
+    have ht := (layer.contact s (pr.sub hs) N hN).old_test conv hx'
+    by_cases hin : d ∈ N i
+    · exact P.omitted land tu tw hb sub pr hs hN (fun j => (floors s hs j).mpr) ht.1 hin hd
+    obtain ⟨u,hu,low⟩ := old s (pr.sub hs) N hN i d hin
+    exact ⟨u,hu.grow sub,low x ht⟩
+  intro s hs i hi t ht
+  exact (floors t ht i).mpr (pr.floors hs i ((floors s hs i).mp hi) t ht)
 
 theorem continue_above (single : ∀ s ∈ C,
     closure (U s) ∈ parts (through (V s) (D.lo η s) (G.high s) a)) :
@@ -256,19 +243,10 @@ theorem persist (ts : D.Tuple η V a U)
   P.continue_above land (P.lower land ts) single
 
 end Arrival
-end
-
-end MathEconLib.GameTheory.Stochastic.Game.Guardian
-end
 
 /-! A repeated offer in a binary switch cannot support the required
 upper index at every vertex of a sink unless a guardian certificate
 persists immediately above the event. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Guardian
-open Filter Topology
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] {G : Game A}
 
 /-- A guardian certificate with enough rows persists just above this level. -/
 def Persists (D : G.Data) (η : ℝ) (V : S → (I → ℝ) → ℝ) (a : ℝ)
@@ -296,7 +274,6 @@ variable {α β : I → ℝ} {z : Joint A s}
 upper tuple. An action omitted inside a top rectangle exits the sink by
 the transferred test. A change outside the top rectangle exits the entire
 switching block by the saddle classification. -/
-section
 namespace Pair
 variable (P : O.Pair X Y E K C)
 include P
@@ -388,14 +365,6 @@ theorem arrival (rows : ∀ s ∈ C, (O.both X Y E K s).Nonempty)
   obtain ⟨M,hM,rfl⟩ := mem_image.mp hN
   exact (P.glued hs hM (hp _ hs) (hn _ hs)).tests
 
-end Pair
-end
-
-section
-namespace Pair
-variable (P : O.Pair X Y E K C)
-include P
-
 theorem limits (hs : s ∈ C) : closure (U s) ∈ parts (through (V s) (D.lo η s) (G.high s) a) := by
   have eq : closure (U s) = U s := by
     rw [L.union_eq s (P.cr hs),closure_union,closure_closure,closure_closure]
@@ -443,7 +412,6 @@ theorem Certified.pairing (h : O.Certified) (hn : ¬ Guardian.Persists D η V a 
   by_contra! hle
   have P : O.Pair X Y E K C := ⟨h,yr,xy,ey,ky,sub,bottom⟩
   exact hn (P.persists hle)
-end
 
 end MathEconLib.GameTheory.Stochastic.Game.Phase.Switch.Offers
 end

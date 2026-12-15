@@ -201,10 +201,7 @@ theorem ascent (R : Regular D η c V a b U W) (K : Finset S)
     have he : α i = D.lo η s i :=
       ((P.minima s hs).lower z (subset_closure hz) i).trans_eq hzi |>.antisymm (P.box hs i).1
     have lower := (Q.minima t ht).le (P.minima t ht) (R.sub t) i
-    have mem := Q.inside t ht
-    rw [Data.box_eq] at mem
-    exact (lower.trans_eq (P.shared s hs i he t ht)).antisymm
-      (((Q.minima t ht).bounds mem).1 i)
+    exact (lower.trans_eq (P.shared s hs i he t ht)).antisymm (Q.box ht i).1
   rw [Data.Boundary,ite_eq_right event]
   have gap (r) (hr : r ∈ Set.Icc a b) : r ∉ heights V (D.lo η) G.high := by
     rcases hr.2.eq_or_lt with he | h
@@ -213,7 +210,7 @@ theorem ascent (R : Regular D η c V a b U W) (K : Finset S)
   have hf (s) (hs : s ∈ K) := R.land.generic.minima_floor_iff R.land.potential.smooth
     R.lt gap ((R.lower s).2 (P.active s hs)) ((R.upper s).2 (P.active s hs))
       (R.sub s) (P.minima s hs) (Q.minima s hs)
-  refine ⟨R.upper,β,J,Q.certificate ?_,num⟩
+  refine ⟨R.upper,β,J,⟨Q,?_⟩,num⟩
   intro s hs i hi t ht
   exact (hf t ht i).mp (P.shared s hs i ((hf s hs i).mpr hi) t ht)
 
@@ -223,22 +220,10 @@ theorem no_persistence (E : Event D η c V a U n) (h : E.Approach (Reg D η V)) 
   obtain ⟨t,up,W,hw,sub,_,ind,good⟩ := (ev.and h).exists
   obtain ⟨α,P⟩ := up W hw sub
   exact good B ⟨hw,α,J,P,fun s hs => (ind s (P.active s hs)).symm.le.trans (num s hs)⟩
-end
 
 /-! A type-two arrival at the initial phase must be entirely pending.
 If all its members were on single branches, their row counts would
 dominate the upper indices and the arrival would persist above the event. -/
-section
-open Filter Topology Discounted Index Occupation Morse Finset
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s t : S} {D : G.Data}
-variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u : S → I → ℝ}
-variable {U W Y : S → Set (I → ℝ)} {H R K : Finset S} {w : I → ℝ} {n : S → ℝ}
-variable {F : Phase D η c V a U n w H u W} {X : Finset S}
-variable {L : F.Switch R} {M N : ∀ i, Finset (A s i)}
-variable {α β : I → ℝ} {J : Menu A}
 
 theorem start (E : Event D η c V a U n) (avoid : ¬ Persists D η V a U n)
     (F : Phase D η c V a U n w H u W) (one : ∀ s ∉ H, U s = closure (W s)) :
@@ -267,22 +252,10 @@ theorem start (E : Event D η c V a U n) (avoid : ¬ Persists D η V a U n)
   intro t ht
   rw [num t ht,old _ (sub ht)]
   exact count t (sub ht)
-end
 
 /-! A tested product gives all the inputs to the pending lift. In a
 binary block its whole row is the restriction of one top rectangle
 to the corners with targets in the witnessing member set. -/
-section
-open Filter Topology Discounted Index Occupation Morse Finset
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s t : S} {D : G.Data}
-variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u : S → I → ℝ}
-variable {U W Y : S → Set (I → ℝ)} {H R K : Finset S} {w : I → ℝ} {n : S → ℝ}
-variable {F : Phase D η c V a U n w H u W} {X : Finset S}
-variable {L : F.Switch R} {M N : ∀ i, Finset (A s i)}
-variable {α β : I → ℝ} {J : Menu A}
 variable {x : Mix A s}
 
 omit [∀ s i, Nonempty (A s i)] in
@@ -361,22 +334,10 @@ theorem restriction (L : F.Switch R) (sub : K ⊆ R) (hs : s ∈ K) (hM : M ∈ 
   exact hn' ((Law.mass_one_unique _ (A.deterministic hz).2 hp).symm ▸ ht)
 
 end Arrival
-end
 
 /-! Each row of an arriving certificate is the full restriction of
 its parent rectangle to the member set. Thus distinct rows provide
 distinct offers, even if they land on the same state. -/
-section
-open Filter Topology Discounted Index Occupation Morse Finset
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s t : S} {D : G.Data}
-variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u : S → I → ℝ}
-variable {U W Y : S → Set (I → ℝ)} {H R K : Finset S} {w : I → ℝ} {n : S → ℝ}
-variable {F : Phase D η c V a U n w H u W} {X : Finset S}
-variable {L : F.Switch R} {M N : ∀ i, Finset (A s i)}
-variable {α β : I → ℝ} {J : Menu A}
 
 /-- Conditions for transporting the certificate to a larger region. -/
 def Lifted (D : G.Data) (η : ℝ) (α : I → ℝ) (K : Finset S) (J : Menu A) (u : S → I → ℝ) :=
@@ -430,21 +391,9 @@ theorem supplies_of_lifted (L : F.Switch R)
   obtain ⟨M,hM,r⟩ := ex N hN
   exact ⟨M,α,r,fun t ht => P.common t ht s hs,P.minima s hs,
     P.prepared _ hs _ hM,P.tests _ hs _ hM⟩
-end
 
 /-! The type-two part of the global obstruction interface. These
 theorems also apply to a pool shared with a second class of arrivals. -/
-section
-open Filter Topology Discounted Index Occupation Morse Finset
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s t : S} {D : G.Data}
-variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u : S → I → ℝ}
-variable {U W Y : S → Set (I → ℝ)} {H R K : Finset S} {w : I → ℝ} {n : S → ℝ}
-variable {F : Phase D η c V a U n w H u W} {X : Finset S}
-variable {L : F.Switch R} {M N : ∀ i, Finset (A s i)}
-variable {α β : I → ℝ} {J : Menu A}
 
 theorem Arrival.lifted (P : Arrival D η Y α K J)
     (F : Phase D η c V a U n w H u W) (h : Completion D η V a U H W Y)
@@ -463,17 +412,6 @@ theorem lift (E : Event D η c V a U n) (F : Phase D η c V a U n w H u W)
 
 theorem supplies (L : F.Switch R) : L.Supplies L.pool (Bad D η V a) :=
   supplies_of_lifted L (fun _ h _ sub _ _ P => P.lifted F h sub)
-
-theorem arrivals (E : Event D η c V a U n) (avoid : ¬ Persists D η V a U n) :
-    E.Arrivals (Bad D η V a) where
-  start := fun F one => start E avoid F one
-  nonempty := fun h => h.nonempty
-  common := fun h => h.common
-  lift := fun F => lift E F
-  rows := by
-    intro w H u W R F _ L
-    have cert : L.pool.Certified := fun _ _ _ _ hM => L.pool_mem hM
-    exact ⟨L.pool,supplies L,cert.pairing avoid⟩
 end
 
 end MathEconLib.GameTheory.Stochastic.Game.Guardian

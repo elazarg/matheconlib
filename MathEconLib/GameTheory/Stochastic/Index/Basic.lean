@@ -256,20 +256,9 @@ theorem ind_slice {F : P → Score A s} {R : Set (Mix A s)} {p : P}
     with q hq _ _
   exact iff_of_false (fun h => hq h.2) (fun h => hR h.2)
 
-end MathEconLib.GameTheory.Stochastic.Index
-end
-
-open MathEconLib.BrouwerDegree
-
 /-! A rectangle has index one if every equilibrium of the game
 restricted to it strictly excludes all outside actions. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Index
-open Filter Topology Discounted
-
-variable {I S : Type} [Fintype I] {A : S → I → Type}
-variable [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] {s : S}
-variable {g : Score A s} {D : ∀ i, Finset (A s i)}
+variable {D : ∀ i, Finset (A s i)}
 
 /-- Mixed profiles supported on the specified action sets. -/
 def rectangle (D : ∀ i, Finset (A s i)) : Set (Mix A s) :=
@@ -366,16 +355,7 @@ theorem rectangle_index (hg : Continuous g) (hne : ∀ i, (D i).Nonempty)
   obtain ⟨a,ha⟩ := hne i
   exact ((hbest x hx i a).mp ha b).trans (hd a ha)
 
-end MathEconLib.GameTheory.Stochastic.Index
-end
-
 /-! Persistence under small perturbations. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Index
-open Filter Topology Discounted
-
-variable {I S : Type} [Fintype I] {A : S → I → Type}
-variable [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] {s : S}
 
 /-- A nonzero index supplies an equilibrium in any prescribed neighborhood of
 the isolated set for all nearby parameters of a continuous family. -/

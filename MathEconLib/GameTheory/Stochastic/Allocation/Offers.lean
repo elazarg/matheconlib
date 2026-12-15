@@ -29,11 +29,10 @@ variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u v : S → I → ℝ
 /-! Restricted top rows for a binary switch. State-dependent action sets
 are tagged only for the finite switching lemma. The overlap graph uses
 the intersection of retained actions, not all actions of the top row. -/
-section
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
-variable {F : Phase D η c V a U n w H u W} {X Y E K : Finset S}
+variable {U W : S → Set (I → ℝ)}
+variable {H R : Finset S} {w : I → ℝ}
+variable {n : S → ℝ}
+variable {F : Phase D η c V a U n w H u W} {X K : Finset S}
 
 namespace Phase.Switch
 variable {L : F.Switch R}
@@ -49,6 +48,7 @@ structure Offers (L : F.Switch R) where
     M ∈ rows s X K → M ∈ L.J s ∧ (G.switchRow s L.e M).Witness X K (keep s X K M)
 
 namespace Offers
+variable {Y E : Finset S}
 
 variable (O : L.Offers)
 
@@ -196,87 +196,9 @@ theorem select (pair : O.Pairing) :
 
 end Offers
 end Phase.Switch
-end
-
-/-! Finite descent at one simultaneous event. The induction allows an
-additional predicate of the pending set and the frozen components.
-With the trivial predicate it gives unconditional descent for the indices,
-or identifies an actual birth block. -/
-section
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
-
-namespace Event
-variable {Good : Finset S → (S → Set (I → ℝ)) → Prop}
-
-/-- What is needed in addition to positivity for a stronger descent invariant. -/
-structure Rules (_E : Event D η c V a U n) (Good : Finset S → (S → Set (I → ℝ)) → Prop) :
-    Prop where
-  start : ∀ {w H u W}, Phase D η c V a U n w H u W →
-    (∀ s ∉ H, U s = closure (W s)) → Good H W
-  transient : ∀ {w H u W s} (F : Phase D η c V a U n w H u W),
-    Good H W → s ∈ H → (∀ x ∈ eqSet (G.ordinary s u), ¬ G.Stays H x) →
-    ∀ {z M}, F.Step {s} z M → Good (H \ {s}) (Phase.add {s} M W)
-  binary : ∀ {w H u W R} {F : Phase D η c V a U n w H u W},
-    Good H W → ∀ L : F.Switch R, ∃ X ⊆ R, (∀ s ∈ R, 0 < L.value s X) ∧
-      Good (H \ R) (Phase.add R (L.side X) W)
-
-/-- Either reach a strict tuple or exhibit a pending bottom block of births. -/
-def Outcome (_E : Event D η c V a U n) (Good : Finset S → (S → Set (I → ℝ)) → Prop) : Prop :=
-  (∃ W, ∃ hw : D.Tuple η V a W, W ≤ U ∧ (∀ s, ¬ G.Statewise s → 0 < hw.N s) ∧ Good ∅ W) ∨
-    ∃ w H u W R, ∃ F : Phase D η c V a U n w H u W, F.Birth R ∧ Good H W
-
-theorem descend_with (E : Event D η c V a U n) (rules : E.Rules Good) : E.Outcome Good := by
-  obtain ⟨w,H,u,W,F,hs⟩ := E.start
-  have hg := rules.start F hs
-  suffices ∀ k : ℕ, ∀ {H : Finset S} {u W}, H.card ≤ k → (F : Phase D η c V a U n w H u W) →
-      Good H W → E.Outcome Good from this _ le_rfl F hg
-  intro k
-  induction k using Nat.strong_induction_on with
-  | ind k ih =>
-    intro H u W hk F hg
-    by_cases hn : H.Nonempty
-    · by_cases ht : F.AllTop
-      · obtain ⟨R,B⟩ := F.toPending.block hn
-        rcases F.split ht B with hb | hL
-        · exact Or.inr ⟨w,H,u,W,R,F,hb,hg⟩
-        obtain ⟨L⟩ := hL
-        obtain ⟨X,_,hp,hh⟩ := rules.binary hg L
-        have r := L.freeze hp
-        exact ih _ (r.smaller.trans_le hk) le_rfl r.advance hh
-      unfold Phase.AllTop at ht
-      push Not at ht
-      obtain ⟨s,hs,hno⟩ := ht
-      obtain ⟨z,M,r⟩ := F.transient hs hno
-      exact ih _ (r.smaller.trans_le hk) le_rfl r.advance (rules.transient F hg hs hno r)
-    have he := Finset.not_nonempty_iff_eq_empty.mp hn
-    obtain ⟨hw,sub,pos⟩ := F.finish he
-    exact Or.inl ⟨W,hw,sub,pos,he ▸ hg⟩
-
-theorem descend (E : Event D η c V a U n) :
-    (∃ W, ∃ hw : D.Tuple η V a W, W ≤ U ∧ ∀ s, ¬ G.Statewise s → 0 < hw.N s) ∨
-    ∃ w H u W R, ∃ F : Phase D η c V a U n w H u W, F.Birth R := by
-  have hr : E.Rules (fun _ _ => True) := by
-    constructor
-    · intros; trivial
-    · intros; trivial
-    intro w H u W R F _ L
-    obtain ⟨X,hx,hp⟩ := L.positive
-    exact ⟨X,hx,hp,trivial⟩
-  simpa only [Outcome,and_true] using E.descend_with hr
-
-end Event
-end
 
 /-! No-crossing induction at a simultaneous critical level. An obstruction
 is indexed by its support and by a completed strict tuple. -/
-section
-variable {U W : S → Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
-
-variable {F : Phase D η c V a U n w H u W} {X K : Finset S}
 variable {Y : S → Set (I → ℝ)}
 variable {Ob : (S → Set (I → ℝ)) → Finset S → Prop}
 
@@ -350,54 +272,59 @@ structure Arrivals (E : Event D η c V a U n)
   rows : ∀ {w H u W R} {F : Phase D η c V a U n w H u W}, E.Protected Ob H W →
     ∀ L : F.Switch R, ∃ O : L.Offers, L.Supplies O Ob ∧ O.Pairing
 
-theorem Arrivals.rules (r : E.Arrivals Ob) : E.Rules (E.Protected Ob) := by
-  refine ⟨r.start,?_,?_⟩
-  · intro w H u W s F hg hs hno z M step Y h hp K ob
-    have old := h.earlier step.sub
-    have kh := hg _ old hp K ob
-    have ht := (r.lift F hg Y old hp K kh ob).1
-    refine fun t htk => Finset.mem_sdiff.mpr ⟨kh htk,fun he => ?_⟩
-    obtain rfl := Finset.mem_singleton.mp he
-    obtain ⟨x,hx,stay⟩ := ht _ htk
-    exact hno x hx stay
-  intro w H u W R F hg L
-  obtain ⟨O,ho,pair⟩ := r.rows hg L
-  obtain ⟨X,xr,hx,tests⟩ := O.select pair
-  refine ⟨X,xr,hx,?_⟩
-  intro Y h hp K ob
-  have old := h.earlier L.block.sub
-  have kh := hg _ old hp K ob
-  have comm := (r.lift F hg Y old hp K kh ob).2
-  refine fun s hs => Finset.mem_sdiff.mpr ⟨kh hs,fun hr => ?_⟩
-  have kr := L.captured kh comm hs hr
-  have color := L.one_color h kr (r.common ob)
-  obtain ⟨t,ht,small⟩ := tests K kr (r.nonempty ob) color
-  have large := ho X xr Y h hp K kr ob t ht
-  rw [Completion.index L h (kr ht)] at large
-  exact small.not_ge large
-
+/-- Freeze a transient state or an entire switch, preserving protection of the
+remaining states. At the empty set, protection excludes every obstruction. -/
 theorem descend_arrivals (r : E.Arrivals Ob) :
     (∃ W, ∃ hw : D.Tuple η V a W, W ≤ U ∧ (∀ s, ¬ G.Statewise s → 0 < hw.N s) ∧
       ∀ K, ¬ Ob W K) ∨ ∃ w H u W R, ∃ F : Phase D η c V a U n w H u W,
         F.Birth R ∧ E.Protected Ob H W := by
-  rcases E.descend_with r.rules with ⟨W,hw,sub,hp,hg⟩ | hb
-  · refine Or.inl ⟨W,hw,sub,hp,fun K h => ?_⟩
-    have ht : Completion D η V a U ∅ W W := ⟨hw,sub,fun _ _ => rfl⟩
-    obtain ⟨s,hs⟩ := r.nonempty h
-    exact Finset.notMem_empty _ (hg _ ht hp _ h hs)
-  exact Or.inr hb
+  obtain ⟨w,H,u,W,F,hg⟩ := E.start
+  replace hg := r.start F hg
+  induction H using Finset.strongInductionOn generalizing u W with
+  | _ H ih =>
+    rcases H.eq_empty_or_nonempty with rfl | hn
+    · obtain ⟨hw,sub,hp⟩ := F.finish rfl
+      refine Or.inl ⟨W,hw,sub,hp,fun K h => ?_⟩
+      have ht : Completion D η V a U ∅ W W := ⟨hw,sub,fun _ _ => rfl⟩
+      obtain ⟨s,hs⟩ := r.nonempty h
+      exact Finset.notMem_empty _ (hg _ ht hp _ h hs)
+    by_cases ht : F.AllTop
+    · obtain ⟨R,B⟩ := F.toPending.block hn
+      rcases F.split ht B with hb | hL
+      · exact Or.inr ⟨w,H,u,W,R,F,hb,hg⟩
+      obtain ⟨L⟩ := hL
+      obtain ⟨O,ho,pair⟩ := r.rows hg L
+      obtain ⟨X,xr,hx,tests⟩ := O.select pair
+      have step := L.freeze hx
+      refine ih _ step.smaller _ _ step.advance fun Y h hp K ob => ?_
+      have old := h.earlier step.sub
+      have kh := hg _ old hp K ob
+      have comm := (r.lift F hg Y old hp K kh ob).2
+      refine fun s hs => Finset.mem_sdiff.mpr ⟨kh hs,fun hr => ?_⟩
+      have kr := L.captured kh comm hs hr
+      obtain ⟨t,ht,small⟩ := tests K kr (r.nonempty ob) (L.one_color h kr (r.common ob))
+      have large := ho X xr Y h hp K kr ob t ht
+      rw [Completion.index L h (kr ht)] at large
+      exact small.not_ge large
+    unfold Phase.AllTop at ht
+    push Not at ht
+    obtain ⟨s,hs,hno⟩ := ht
+    obtain ⟨z,M,step⟩ := F.transient hs hno
+    refine ih _ step.smaller _ _ step.advance fun Y h hp K ob => ?_
+    have old := h.earlier step.sub
+    have kh := hg _ old hp K ob
+    have stay := (r.lift F hg Y old hp K kh ob).1
+    refine fun t htk => Finset.mem_sdiff.mpr ⟨kh htk,fun he => ?_⟩
+    obtain rfl := Finset.mem_singleton.mp he
+    obtain ⟨x,hx,hstay⟩ := stay _ htk
+    exact hno x hx hstay
 
 end Event
-end
 
 /-! Finite global descent. Choose the lowest successful division point among
 the finitely many critical levels and the initial regular level. An unresolved
 state supplies a strictly lower positive critical point by minimizing on its
 selected component. The event theorem contradicts minimality there. -/
-section
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
 
 /-- Predicate on a height, a tuple of regions and a set of states. -/
 abbrev Obstacle (I S : Type) := ℝ → (S → Set (I → ℝ)) → Finset S → Prop
@@ -513,16 +440,9 @@ theorem solved (s : S) : G.Statewise s := by
     ⟨Finset.mem_insert_of_mem hac,ok⟩))
 
 end Descent
-end
 
 /-! Sufficient local hypotheses for the descent theorem in the usual
 language of regular continuation and the top boxes. -/
-section
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
-
-variable {Reg Arr : Obstacle I S}
 
 omit [∀ s i, Nonempty (A s i)] in
 theorem Data.Tuple.boxes (h : D.Tuple η V b W)
@@ -551,16 +471,6 @@ theorem Descent.of_ascent (l : G.Landscape D η c V)
   intro a b U W ha hab hg hu hw hsub hn K ho
   obtain ⟨L,hl⟩ := asc ⟨l,ha,hab,hg,hu,hw,hsub⟩ K ho
   exact hn L hl
-
-theorem Event.Approach.exclude {E : Event D η c V a U n}
-    (h : E.Approach Reg)
-    (ext : ∃ᶠ t in 𝓝[>] a, ∀ W, ∀ hw : D.Tuple η V t W, U ≤ W →
-      t ∉ heights V (D.lo η) G.high → (∀ s, ¬ G.Statewise s → n s = hw.N s) →
-        ∃ K, Reg t W K) : False := by
-  obtain ⟨t,ht,W,hw,sub,hn,hi,ho⟩ := (ext.and_eventually h).exists
-  obtain ⟨K,hK⟩ := ht W hw sub hn hi
-  exact ho K hK
-end
 
 end MathEconLib.GameTheory.Stochastic.Game
 end

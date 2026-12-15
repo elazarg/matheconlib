@@ -31,10 +31,9 @@ variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u v : S → I → ℝ
 /-! Any completion can be evaluated arbitrarily close to the frozen inputs.
 The branch formula thus computes its actual lower indices, even if some
 other states have yet to make their choices. -/
-section
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
+variable {U W : S → Set (I → ℝ)}
+variable {H R : Finset S} {w e : I → ℝ}
+variable {n : S → ℝ}
 
 variable {F : Phase D η c V a U n w H u W} {X : Finset S}
 variable {Y M : S → Set (I → ℝ)} {z : S → I → ℝ}
@@ -97,26 +96,6 @@ theorem near (h : Completion D η V a U H W Y)
     exact he.symm ▸ ht
   simpa only [L,ht,↓reduceIte] using he
 
-theorem frozen_mem (h : Completion D η V a U H W Y)
-    (F : Phase D η c V a U n w H u W) {t : S} (ht : t ∉ H) : u t ∈ Y t := by
-  rw [h.fixed t ht]
-  by_cases hu : G.Statewise t
-  · rw [F.solved t hu,(F.inputs _).1 hu]; exact rfl
-  exact (F.frozen t ht hu).2.1
-
-theorem positive (h : Completion D η V a U H W Y)
-    (F : Phase D η c V a U n w H u W) (hs : s ∉ H) (hu : ¬ G.Statewise s) :
-    0 < h.tuple.N s := by
-  by_cases he : U s = closure (W s)
-  · rw [← h.fixed _ hs] at he
-    rw [h.tuple.single F.land F.height hu h.subset he (n := n s)
-      (fun v hv => F.event.value v hv s hu)]
-    exact F.event.pos s hu
-  obtain ⟨v,hv,hw,hy⟩ := h.near F (z := u) (fun t ht => Or.inl (F.fixed t ht))
-    (fun _ _ => rfl) (Q := F.window) F.stable
-  rw [h.tuple.N_eq F.land F.height hy hu,h.fixed _ hs]
-  exact hv (h.tuple.inputs hy) (fun t ht => hw t (h.frozen_mem F ht)) s hs hu he
-
 theorem index (L : F.Switch R)
     (h : Completion D η V a U (H \ R) (Phase.add R (L.side X) W) Y)
     (hs : s ∈ R) : h.tuple.N s = L.value s X := by
@@ -144,15 +123,10 @@ theorem index (L : F.Switch R)
     simp only [Phase.Switch.side,Phase.Switch.value,Phase.Switch.rowValue,hx,↓reduceIte,ht]
 
 end Completion
-end
 
 /-! At a pending saddle every lower-face player has a single action
 which can keep the process within the incoming obstruction. -/
-section
-variable {U W : S → Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
-variable {C : Finset S} {Y : S → Set (I → ℝ)} {x : Mix A s}
+variable {C : Finset S} {x : Mix A s}
 variable {α : I → ℝ} {i j : I} {d : A s i}
 open Guardian
 
@@ -238,18 +212,10 @@ theorem face_protected (hs : s ∈ C) (hx : G.Admits D.m α η C x) (le : α ≤
   exact sub_neg.mpr ((strict _ out).trans_eq eq)
 
 end Region
-end
 
 /-! Common lift of both arriving obstruction types. A weak comparison
 at the witness extends across the connected tuple, then to the
 reference point in its closure. -/
-section
-variable {U W : S → Set (I → ℝ)}
-variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
-variable {P N : S → Set (I → ℝ)} {q n : S → ℝ}
-variable {C : Finset S} {Y : S → Set (I → ℝ)} {x : Mix A s}
-variable {α : I → ℝ} {i j : I} {d : A s i}
-open Guardian
 
 namespace Phase
 variable (F : Phase D η c V a U n w H u W)
@@ -349,15 +315,7 @@ theorem lift (h : Completion D η V a U H W Y) (ch : C ⊆ H)
     · rw [ite_eq_left ht,ite_eq_left ht]
     rw [ite_eq_right ht,ite_eq_right ht,show z t = v t from ite_eq_right ht]
     exact sub_le_sub_left (le i) _
-  have hc : Continuous (fun v => excess G C w v x i d) := by
-    unfold excess Law.mean
-    apply continuous_finsetSum
-    intro t _
-    by_cases ht : t ∈ C
-    · simp [ht]
-      exact continuous_const
-    simp only [ht,↓reduceIte]
-    fun_prop
+  have hc := continuous_excess_label G C w x i d
   by_contra! hpos
   obtain ⟨r,hr,_,hr'⟩ := h.near F (z := u) (fun t ht => .inl (F.fixed t ht)) (fun _ _ => rfl)
     (hc.continuousAt.eventually (lt_mem_nhds hpos))
@@ -372,7 +330,6 @@ theorem lift (h : Completion D η V a U H W Y) (ch : C ⊆ H)
     (top.face_protected hs hx le down hw (strict j hw) hj d)
 
 end Phase
-end
 
 end MathEconLib.GameTheory.Stochastic.Game
 end

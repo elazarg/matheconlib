@@ -55,14 +55,7 @@ theorem interior_excess (land : Landscape D η c V) (tu : D.Tuple η V a U)
     intro N hN
     obtain ⟨z,hz,hN',hz'⟩ := land.interior_label ((tu t).2 hs) (subset_closure (hu t ht)) hN
     exact ⟨z,hN',fun _ => ⟨fun h => (hs h).elim,fun _ => ⟨hz,hz'⟩⟩⟩
-  have he : Continuous (fun v => excess G C α v x i d) := by
-    refine cont_mean continuous_const ?_
-    intro t
-    by_cases ht : t ∈ C
-    · simp only [ht,↓reduceIte]
-      exact continuous_const
-    simp only [ht,↓reduceIte]
-    fun_prop
+  have he := continuous_excess_label G C α x i d
   obtain ⟨v,hv,hv'⟩ := mem_closure_iff_nhds.mp hc _ (he.continuousAt.eventually (gt_mem_nhds hn))
   exact ⟨v,fun t ht => hv' t (Set.mem_univ _) ht,hv⟩
 

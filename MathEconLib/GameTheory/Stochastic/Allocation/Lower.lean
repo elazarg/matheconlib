@@ -34,7 +34,6 @@ variable {M M' : ∀ i, Finset (A s i)} {C : Finset S} {k : I}
 variable {α β : I → ℝ} {D' : ∀ i, Finset (A s i)}
 
 /-! A restricted row and the witness retained with it at a switch. -/
-section
 namespace Phase.Switch
 open Guardian
 variable {L : F.Switch R}
@@ -56,16 +55,9 @@ def Lower (L : F.Switch R) (s : S) (X K : Finset S) (M : ∀ i, Finset (A s i))
     (∃ x, Allowed G D.m (ceiling α η) s D' x) ∧
       ∀ x, Allowed G D.m (ceiling α η) s D' x → Strict D η Y α C s D' x
 
-end Phase.Switch
-end
-
 /-! A varying controller separates the two branches at every target.
 An omitted corner requires a strict witness below the controller floor,
 so all targets of the better color are retained. -/
-section
-namespace Phase.Switch
-open Guardian
-variable {L : F.Switch R}
 
 variable (L : F.Switch R) {y : Joint A s}
 
@@ -168,15 +160,8 @@ theorem Lower.witness (h : L.Lower s X K M A') (kr : K ⊆ R) (hm : M ∈ L.J s)
   rw [hy.chose ht] at hmem
   exact (L.higher hs hm hv hmy hh _ hmem).not_ge ((sub_neg.mp low).le.trans (hα.lower _ hw k))
 
-end Phase.Switch
-end
-
 /-! Pool all eligible restricted-row witnesses over completions and all
 member subsets. Each top row occurs at most once in the pool. -/
-section
-namespace Phase.Switch
-open Guardian
-variable {L : F.Switch R}
 
 variable (L : F.Switch R)
 
@@ -219,18 +204,9 @@ theorem supplies {Ob : (S → Set (I → ℝ)) → Finset S → Prop}
   exact Finset.mem_filter.mpr ⟨hj hm,(G.switchRow s L.e D').acts,
     C,Finset.Subset.refl _,hs,Y,D',α,hy,hd,rfl,he⟩
 
-end Phase.Switch
-end
-
 /-! Exact restriction of a top rectangle to targets in the witnessing
 member set. Its outside deviations have strictly positive exit risk,
 as needed for the local saddle computation. -/
-section
-namespace Phase.Switch
-open Guardian
-variable {L : F.Switch R}
-
-variable (L : F.Switch R)
 
 /-- The rectangle has an action reaching the designated set. -/
 def hits (_L : F.Switch R) (s : S) (M : ∀ i, Finset (A s i)) (C : Finset S) : Prop :=
@@ -342,7 +318,6 @@ theorem Restricted.unique (h : L.Restricted s M C D')
   exact (h.corners z).mpr ⟨hz,ht⟩ i
 
 end Phase.Switch
-end
 
 end MathEconLib.GameTheory.Stochastic.Game
 end

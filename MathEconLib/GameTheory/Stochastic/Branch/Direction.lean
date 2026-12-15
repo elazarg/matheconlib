@@ -23,12 +23,14 @@ near the inherited contact. This allows a contraction to remove states
 from a communicating family before new labels are selected. -/
 noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Game
-open Filter Topology Finset Correction Discounted Occupation
+open Filter Topology Finset Correction Discounted Occupation Nested Morse Game.Top
 
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {C : Finset S} {η c : ℝ} {D : G.Data}
-    {ρ : Law S} {w : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
+variable {G : Game A} {s : S} {C H : Finset S} {η c b g κ : ℝ} {D : G.Data}
+    {ρ : Law S} {w α seed : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
+    {x : Mix A s} {a : Joint A s} {J : Finset I} {q : ℝ}
+    {k : I} {d : A s k} {f : I → S → ℝ}
 
 /-- A fixed contact with its original agreement neighborhood. -/
 structure SharedContact (D : G.Data) (η c : ℝ) (V : S → (I → ℝ) → ℝ)
@@ -44,7 +46,6 @@ theorem Region.contact (R : Region D η c V C w) : SharedContact D η c V C w :=
 
 namespace SharedContact
 variable (R : SharedContact D η c V C w)
-    {α : I → ℝ} {x : Mix A s} {a : Joint A s} {J : Finset I} {q : ℝ}
 include R
 
 theorem restrict {B : Finset S} (h : B ⊆ C) : SharedContact D η c V B w :=
@@ -74,30 +75,13 @@ theorem mean_bound (hu : D.Inputs η u) (ρ : Law S) (s : S) :
   exact (ρ.mono (f := fun t => u t i) (g := fun _ => G.B + 1)
     (fun t => ((hu.box R.land.small.1.le t) i).2)).trans_eq (ρ.const _)
 
-end SharedContact
-end MathEconLib.GameTheory.Stochastic.Game
-end
-
 /-! Quantitative estimates for unconditioned transitions. The owner
 identity is imposed only on the unilateral action being tested. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.SharedContact
-open Filter Topology Finset Discounted Occupation Nested Morse Game.Top
 
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {C : Finset S} {η c : ℝ} {D : G.Data}
-    {ρ : Law S} {w α seed : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
-    {x : Mix A s} {a : Joint A s} {J : Finset I} {q : ℝ}
-    {k : I} {d : A s k} {f : I → S → ℝ}
-variable (R : SharedContact D η c V C w)
-
-omit [Fintype I] [DecidableEq I] in
+omit R [Fintype I] [DecidableEq I] in
 private theorem coord_le (hu : ∀ t, 0 < ρ.mass t → f k t ≤ u t k - α k) :
     ρ.mean (f k) ≤ ρ.mean (fun t => u t k) - α k := by
   simpa only [Law.sub,Law.const] using ρ.mono_support hu
-
-include R
 
 /-- Seed estimate, conditioned on an actual minimal joint departure.
 There is no indifference condition in this case. -/
@@ -169,18 +153,6 @@ theorem uncondition {μ : I → ℝ} {g : S → ℝ} {y : Mix A s}
   rw [expect_zero hex (hf i hi),mul_left_comm]
 
 open Classical in
-theorem seed_unconditional (hs : s ∈ C) (hu : D.Inputs η u) (ha : α ≤ w)
-    (hl : D.lo η s ≤ α) (hstat : Stationary (V s) (D.lo η s) (G.high s) w)
-    (hz : ∀ i, seedWeights (V s) w i ≠ 0 → ∀ t ∈ C, f i t = 0)
-    (hf : ∀ i, seedWeights (V s) w i ≠ 0 → ∀ t ∉ C, f i t ≤ u t i - α i)
-    (safe : G.Admits D.m α η C x) (ex : G.MinimalExit C x a J q ρ)
-    (joint : ∀ i, J ≠ {i}) :
-    ∑ i, seedWeights (V s) w i * (transition G (force x a J)).mean (f i) ≤
-      (transition G (force x a J)).mean (fun t =>
-        if t ∈ C then 0 else G.live V t (u t) - V s w) :=
-  uncondition ex.exit ex.positive.le hz (R.seed_raw hs hu ha hl hstat hf safe ex joint)
-
-open Classical in
 /-- Owner estimate on the actual unconditioned transition. It also
 applies at zero hazard. -/
 theorem owner_raw (hs : s ∈ C) (hu : D.Inputs η u) (ha : α ≤ w)
@@ -226,22 +198,13 @@ theorem owner_raw (hs : s ∈ C) (hu : D.Inputs η u) (ha : α ≤ w)
   · simp [hn]
   rw [zero_off (hz' i hn) st,mul_zero]
 
-end MathEconLib.GameTheory.Stochastic.Game.SharedContact
-end
+end SharedContact
 
 /-! Uniform contact gaps. New exterior labels can start at the contact
 itself. At a simultaneous birth the loss on exits from the entire pending
 set absorbs a small overshoot by newly exterior siblings. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.SharedContact
-open Filter Topology Finset Discounted Occupation Nested Morse Game.Top
+namespace SharedContact
 open scoped Classical
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {C H : Finset S} {η c b g κ : ℝ} {D : G.Data}
-    {ρ : Law S} {w α seed : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
-    {x : Mix A s} {a : Joint A s} {J : Finset I} {q : ℝ}
-    {k : I} {d : A s k} {f : I → S → ℝ}
 
 theorem finite_gap {v : S → ℝ} (h : ∀ t ∉ H, v t < b) :
     ∃ g : ℝ, 0 < g ∧ ∀ t ∉ H, v t < b - g := by
@@ -379,66 +342,21 @@ theorem seed_bound (R : SharedContact D η c V C w)
     ∑ i, seedWeights (V s) w i * ρ.mean (f i) ≤ -g :=
   (R.seed_raw hs hu ha hl hstat hf safe ex joint).trans ((gap α ha s hs x safe).2 a J q ρ ex)
 
-theorem owner_bound (R : SharedContact D η c V C w)
-    (hs : s ∈ C) (hu : D.Inputs η u) (ha : α ≤ w)
-    (hl : D.lo η s ≤ α) (hw : Facing (V s) (D.lo η s) (G.high s) k w)
-    (hk : w k = α k)
-    (hfk : f k = fun t => if t ∈ C then 0 else u t k - α k)
-    (hz : ∀ i, i ≠ k → weights (V s) w k seed i ≠ 0 → ∀ t ∈ C, f i t = 0)
-    (hf : ∀ i, i ≠ k → weights (V s) w k seed i ≠ 0 → ∀ t ∉ C, f i t ≤ u t i - α i)
-    (safe : G.Admits D.m α η C x) (zero : (G.response x k d).mean (f k) = 0)
-    (gap : SeedGap G D η V C w u (V s w) g) :
-    ∑ i, weights (V s) w k seed i * (G.response x k d).mean (f i) ≤
-      -g * chance G C x k d :=
-  (R.owner_raw hs hu ha hl hw hk hfk hz hf safe zero).trans ((gap α ha s hs x safe).1 k d)
+end SharedContact
 
-/-- This applies throughout the replacement of the newly exterior
-labels, including the initial endpoint on the old contact level. -/
-theorem owner_moving (R : SharedContact D η c V C w)
-    (hs : s ∈ C) (hu : D.Inputs η u) (ha : α ≤ w)
-    (hl : D.lo η s ≤ α) (hw : Facing (V s) (D.lo η s) (G.high s) k w)
-    (hk : w k = α k)
-    (hfk : f k = fun t => if t ∈ C then 0 else u t k - α k)
-    (hz : ∀ i, i ≠ k → weights (V s) w k seed i ≠ 0 → ∀ t ∈ C, f i t = 0)
-    (hf : ∀ i, i ≠ k → weights (V s) w k seed i ≠ 0 → ∀ t ∉ C, f i t ≤ u t i - α i)
-    (safe : G.Admits D.m α η C x) (zero : (G.response x k d).mean (f k) = 0)
-    (sub : C ⊆ H) (low : ∀ t ∉ C, G.live V t (u t) ≤ V s w)
-    (gap : ∀ t ∉ H, G.live V t (u t) ≤ V s w - g) :
-    ∑ i, weights (V s) w k seed i * (G.response x k d).mean (f i) ≤
-      -g * chance G H x k d :=
-  (R.owner_raw hs hu ha hl hw hk hfk hz hf safe zero).trans
-    (exterior_gap (G.response x k d) sub low gap)
-
-end MathEconLib.GameTheory.Stochastic.Game.SharedContact
-
-namespace MathEconLib.GameTheory.Stochastic.Game.Block
-open Filter Topology SharedContact
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {C H : Finset S} {η c b : ℝ} {D : G.Data}
-    {w : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
+namespace Block
+open SharedContact
 
 theorem seed_gap (B : Block D η c V H C b w u) :
     ∃ g : ℝ, 0 < g ∧ ∀ᶠ v in 𝓝 u, SeedGap G D η V C w v b g := by
   refine seed_gap_near B.land B.bottom (fun t ht _ => ?_) B.low
   simp [live,B.unsolved t ht,B.fixed t ht,B.level t ht]
 
-end MathEconLib.GameTheory.Stochastic.Game.Block
-end
+end Block
 
 /-! The birth contact has a stationary gradient. Its diagonal
 need not vanish, even when it is used as an owner contact. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.SharedContact
-open Filter Topology Finset Discounted Occupation Nested Morse Game.Top
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s : S} {C H : Finset S} {η c b g κ : ℝ} {D : G.Data}
-    {ρ : Law S} {w α seed : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
-    {x : Mix A s} {a : Joint A s} {J : Finset I} {q : ℝ}
-    {k : I} {d : A s k} {f : I → S → ℝ}
+namespace SharedContact
 
 theorem direct_seed_gap (h : ∀ t ∉ C, G.live V t (u t) ≤ b - g) :
     SeedGap G D η V C w u b g := by
@@ -535,5 +453,7 @@ theorem joint_loss {L : Finset I}
   rw [eq]
   exact (R.seed_bound hs hu ha hl hstat hf safe ex hj gap).trans_lt (neg_neg_of_pos hg)
 
-end MathEconLib.GameTheory.Stochastic.Game.SharedContact
+end SharedContact
+
+end MathEconLib.GameTheory.Stochastic.Game
 end

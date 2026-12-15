@@ -117,21 +117,8 @@ theorem closure_part (hr : r ∈ Ico a b) (hs : ¬ G.Statewise s) :
     (subset_closure hx') (hs' hx') (fun _ _ hp => R.gap r hr (peak_height hp))
   exact he ▸ hl
 
-end Regular
-end MathEconLib.GameTheory.Stochastic.Game
-end
-
 /-! Regularity of a whole family of tuples. Strict components increase
 to the upper endpoint, where a new floor can be touched in the closure. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Regular
-open Filter Set Topology Discounted Morse
-open scoped Classical
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s t : S} {C : Finset S} {η c a b r q : ℝ} {D : G.Data}
-    {α β : I → ℝ} {V : S → (I → ℝ) → ℝ} {U W : S → Set (I → ℝ)}
-variable (R : Regular D η c V a b U W)
 
 /-- The regions share the indicated coordinate minima. -/
 def Common (C : Finset S) (r : ℝ) (α : I → ℝ) : Prop :=
@@ -145,8 +132,6 @@ def Floors (D : G.Data) (η : ℝ) (C : Finset S) (α : I → ℝ) : Prop :=
 def coord (s : S) (r : ℝ) : I → ℝ :=
   if h : ∃ α, Minima (R.levels r s) α then h.choose else 0
 
-include R
-
 theorem minima (hs : ¬ G.Statewise s) (hr : a ≤ r) :
     Minima (R.levels r s) (R.coord s r) := by
   have h := part_minima ((R.tuple hr s).2 hs)
@@ -155,10 +140,6 @@ theorem minima (hs : ¬ G.Statewise s) (hr : a ≤ r) :
 
 theorem coord_eq (hs : ¬ G.Statewise s) (hr : a ≤ r) (hm : Minima (R.levels r s) α) :
     R.coord s r = α := (R.minima hs hr).unique hm
-
-theorem coord_mono (hs : ¬ G.Statewise s) (hr : a ≤ r) (hq : r ≤ q) :
-    R.coord s q ≤ R.coord s r :=
-  (R.minima hs (hr.trans hq)).le (R.minima hs hr) (R.mono hr hq s)
 
 theorem approach_left (hs : ¬ G.Statewise s) (hr : a < r) :
     Approaches (fun q => R.levels q s) (𝓝[<] r) (R.levels r s) := by
@@ -260,21 +241,14 @@ theorem common_limit (hs : ∀ s ∈ C, ¬ G.Statewise s) (hr : a < r)
   exact ⟨(eq j hj).symm ▸ R.minima (hs t ht) hr.le,
     fun k hk => (eq j hj).trans (eq k hk).symm⟩
 
-end MathEconLib.GameTheory.Stochastic.Game.Regular
-end
+end Regular
 
 /-! A communicating family with one common strict component cannot
 straddle the original pending set. The finite closed components separate
 a neighborhood of their common critical label. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Completion
-open Filter Topology Morse
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s t : S} {K H : Finset S} {η c a : ℝ} {D : G.Data}
-    {w α : I → ℝ} {u : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
-    {U W Y : S → Set (I → ℝ)} {n : S → ℝ}
+namespace Completion
+variable [∀ s i, Nonempty (A s i)] {K H : Finset S}
+    {w : I → ℝ} {u : S → I → ℝ} {Y : S → Set (I → ℝ)} {n : S → ℝ}
 variable (h : Completion D η V a U H W Y) (F : Phase D η c V a U n w H u W)
 include h F
 
@@ -342,23 +316,13 @@ theorem pending_dichotomy (one : ∀ s ∉ H, U s = closure (W s))
   exact hne ((part_eq_of_meet hX part hxX (hx' (part_subset hX hxX))).trans
     (part_eq_of_meet part hZ (hz' (part_subset hZ hzZ)) hzZ))
 
-end MathEconLib.GameTheory.Stochastic.Game.Completion
-end
-
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game.Regular
-open Filter Set Topology Discounted Morse
-open scoped Classical
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
-variable {G : Game A} {s t : S} {C : Finset S} {η c a b r q : ℝ} {D : G.Data}
-    {α β : I → ℝ} {V : S → (I → ℝ) → ℝ} {U W : S → Set (I → ℝ)}
+end Completion
+namespace Regular
 variable (R : Regular D η c V a b U W)
 
 /-! Right-continuation on a regular interval, up to and including
 the open sublevel at the terminal height. The limiting certificate
 may differ from those used at the preceding regular levels. -/
-section
 variable {Q : ℝ → (I → ℝ) → Prop} {T : Prop}
 
 theorem ascent (hne : C.Nonempty) (hs : ∀ s ∈ C, ¬ G.Statewise s)
@@ -393,7 +357,8 @@ theorem ascent (hne : C.Nonempty) (hs : ∀ s ∈ C, ¬ G.Statewise s)
     exact ⟨_,ht,ht' _ ht⟩
   have hb := hlim b R.lt main
   exact (limit b ⟨R.lt,le_rfl⟩ _ hb main).2 rfl
-end
 
-end MathEconLib.GameTheory.Stochastic.Game.Regular
+end Regular
+
+end MathEconLib.GameTheory.Stochastic.Game
 end

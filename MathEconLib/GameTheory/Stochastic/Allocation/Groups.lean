@@ -233,11 +233,6 @@ theorem deterministic (r : B.Rect s e M) {z : Joint A s} (hz : ∀ i, z i ∈ M 
     exact hn.choose_spec
   exact ⟨(Law.mass_one_unique _ he (hh.symm ▸ zero_lt_one)).symm ▸ ht,hh⟩
 
-theorem target_mem (r : B.Rect s e M) {p : Σ t, Joint A t}
-    (hp : p ∈ (G.switchRow s e M).acts) : G.destination p ∈ R := by
-  obtain ⟨z,hz,rfl⟩ := (G.switch_acts s e M).mp hp
-  exact (r.deterministic hz).1
-
 theorem corner_score (r : B.Rect s e M) (hx : x ∈ rectangle M)
     {i : I} (hi : 1 < (M i).card) {z : Joint A s} (hz : ∀ j, z j ∈ M j)
     (v : S → I → ℝ) :

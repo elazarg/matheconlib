@@ -32,7 +32,7 @@ section
 variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
 variable {M : ∀ i, Finset (A s i)} {x : Mix A s}
 variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η b : ℝ} {α β : I → ℝ}
-variable {U : S → Set (I → ℝ)} {J : Menu A} {u : S → I → ℝ}
+variable {U W : S → Set (I → ℝ)} {J : Menu A} {u : S → I → ℝ}
 
 theorem allowed_compact : IsCompact {x | Allowed G m c s M x} := by
   apply IsClosed.isCompact
@@ -115,7 +115,9 @@ theorem Certificate.fixed (P : Certificate D η U α C J) :
   choose F hF using h
   exact ⟨F,fun s hs M hM i d hd => hF s M i d hs hM hd⟩
 
-theorem Fixed.near {F : Choice A} (h : Fixed D η U α C J F β) :
+variable {F : Choice A}
+
+theorem Fixed.near (h : Fixed D η U α C J F β) :
     ∀ᶠ γ in 𝓝 β, Fixed D η U α C J F γ := by
   unfold Fixed
   refine eventually_all.mpr fun s => eventually_all.mpr fun hs =>
@@ -129,47 +131,6 @@ theorem Fixed.near {F : Choice A} (h : Fixed D η U α C J F β) :
     have hcont := (excess_cont G C (F s M i d) i d).tendsto (β,x)
     exact hcont.eventually (gt_mem_nhds (hh x hx))
   exact ev.mono fun _ hz => ⟨hu,hz⟩
-end
-
-/-! At the terminal strict level a new floor can be touched in the
-closure of some member components. The witness tests hold there before
-any pruning, even when those new floors are not yet shared. -/
-section
-variable {G : Game A} {m : S → I → ℝ} {c : I → ℝ} {C : Finset S}
-variable {M : ∀ i, Finset (A s i)} {x : Mix A s}
-variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η b r : ℝ} {α β : I → ℝ}
-variable {U W : S → Set (I → ℝ)} {J : Menu A} {u : S → I → ℝ} {F : Choice A}
-
-/-- Certificate at the limit of an ascending family of levels. -/
-structure Arrival (D : G.Data) (η : ℝ) (U : S → Set (I → ℝ)) (α : I → ℝ)
-    (C : Finset S) (J : Menu A) : Prop extends Network G C J where
-  common : ∀ s ∈ C, ∀ t ∈ C, U s = U t
-  inside : ∀ s ∈ C, U s ⊆ D.box η s
-  minima : ∀ s ∈ C, Minima (U s) α
-  prepared : ∀ s ∈ C, ∀ M ∈ J s, ∃ x, Allowed G D.m (ceiling α η) s M x
-  tests : ∀ s ∈ C, ∀ M ∈ J s, ∀ x, Allowed G D.m (ceiling α η) s M x →
-    Strict D η U α C s M x
-
-theorem Certificate.arrival (P : Certificate D η U α C J) :
-    Arrival D η U α C J :=
-  ⟨P.toNetwork,P.common,P.inside,P.minima,P.prepared,P.tests⟩
-
-theorem Arrival.certificate (P : Arrival D η U α C J)
-    (h : ∀ s ∈ C, ∀ i, α i = D.lo η s i → ∀ t ∈ C, α i = D.lo η t i) :
-    Certificate D η U α C J :=
-  ⟨P.toNetwork,P.common,P.inside,P.minima,h,P.prepared,P.tests⟩
-
-theorem Arrival.layer (P : Arrival D η U α C J) (he : 0 < η) :
-    Layer G D.m (ceiling α η) C J := by
-  have box (s) (hs : s ∈ C) (i : I) : D.m s i ≤ ceiling α η i := by
-    have h := P.inside s hs
-    rw [Data.box_eq] at h
-    exact sub_le_iff_le_add.mp (((P.minima s hs).bounds h).1 i)
-  refine ⟨P.ne,P.rows,P.separate,?_⟩
-  intro s hs M hM
-  obtain ⟨x,hx⟩ := P.prepared s hs M hM
-  exact ⟨box,P.unique s hs M hM,fun _ ha _ ht => P.stay hs hM ha ht,
-    x,hx.1,(P.tests s hs M hM x hx).outside he box⟩
 
 theorem Allowed.move {γ : I → ℝ} (h : Allowed G m c s M x)
     (hf : ∀ k, m s k = γ k → m s k = c k) : Allowed G m γ s M x := by
@@ -292,7 +253,6 @@ variable {α β : I → ℝ} {z : Joint A s}
 /-! A sink of the paired graph is monochrome on each side separately.
 For each repeated offer, the low restriction is precisely the intersection
 of the retained corner sets. -/
-section
 /-- Every offered row satisfies the required guardian tests. -/
 def Certified (O : L.Offers) : Prop :=
   ∀ {s X K M}, X ⊆ R → K ⊆ R → s ∈ K → (Disjoint K X ∨ K ⊆ X) →
@@ -401,11 +361,9 @@ theorem same (hs : s ∈ C) (ht : t ∈ C) :
     exact ⟨P.bottom.2.1 j ih.1 k h,eq.1.trans ih.2.1,eq.2.trans ih.2.2⟩
 
 end Pair
-end
 
 /-! Project a nonempty intersection of retained action sets back to
 a rectangle. Separation at the top ensures no multiplicity is lost. -/
-section
 theorem project_eq (h : O.retained X Y E K s M = (G.switchRow s L.e N).acts)
     (hn : ∃ z : Joint A s, ∀ i, z i ∈ N i) : O.row X Y E K s M = N := by
   obtain ⟨z,hz⟩ := hn
@@ -501,7 +459,6 @@ theorem connect (hs : s ∈ C) (ht : t ∈ C) :
     exact ⟨_,mem_image_of_mem _ hM,z,hz,zero_lt_one.trans_eq (P.chosen ih.1 hM hz).2.symm⟩
 
 end Pair
-end
 
 end MathEconLib.GameTheory.Stochastic.Game.Phase.Switch.Offers
 end

@@ -228,16 +228,10 @@ theorem Arrival.old_near (P : Arrival D η U α C J)
   obtain ⟨u,hu,h⟩ := extend_test (K := K) allowed_compact (P.prepared s hs M hM) sub
     P.active (fun x hx => P.tests s hs M hM x hx i d hd) (tu.approx i)
   exact (near_test allowed_compact u h).mono fun _ hh => ⟨u,hu,hh⟩
-end
 
 /-! A freshly omitted controller action leads, with probability one,
 to a former member whose lower face is strictly below the retained
 one. Its upper component supplies a new strict witness. -/
-section
-variable {G : Game A} {C B : Finset S} {M : ∀ i, Finset (A s i)} {x : Mix A s}
-variable {D : G.Data} {V : S → (I → ℝ) → ℝ} {η c a b : ℝ} {α β : I → ℝ}
-variable {U W : S → Set (I → ℝ)} {J : Menu A} {H : Finset I}
-variable {i : I} {d : A s i}
 
 theorem exterior_at (land : Landscape D η c V) (tw : D.Tuple η V b W)
     (ht : ¬ G.Statewise t) {z : I → ℝ} (hz : z ∈ W t) (hz' : z ∈ interior (D.box η t)) :
@@ -322,7 +316,6 @@ variable {α β : I → ℝ} {z : Joint A s}
 /-! Replace the original lower member sets with the common sink. Both
 lower rows can now be tested using the selected upper label sets, with
 each row still compared against its own coordinate minima. -/
-section
 /-- Part of the certificate retained after restricting states and rows. -/
 structure Piece (D : G.Data) (η : ℝ) (U : S → Set (I → ℝ)) (C : Finset S)
     (s : S) (M N : ∀ i, Finset (A s i)) (α : I → ℝ) : Prop where
@@ -392,12 +385,10 @@ theorem pieces (hs : s ∈ C) (hM : M ∈ O.both X Y E K s)
   exact project_eq (h.trans e₁) ⟨z,(corner z hz).2⟩
 
 end Pair
-end
 
 /-! On the low restriction, take the smaller coordinate minimum for
 each owner. A varying owner is free on the high side, hence every
 allowed product on the low side also passes the high-side tests. -/
-section
 omit [∀ s i, Nonempty (A s i)] in
 theorem Piece.glue {T : ∀ i, Finset (A s i)}
     (lo : Piece D η U C s M N β) (hi : Piece D η U C s M T α)
@@ -476,7 +467,6 @@ theorem glued (hs : s ∈ C) (hM : M ∈ O.both X Y E K s)
     exact ⟨(order k hk).1,hl.le⟩
 
 end Pair
-end
 
 end MathEconLib.GameTheory.Stochastic.Game.Phase.Switch.Offers
 end
