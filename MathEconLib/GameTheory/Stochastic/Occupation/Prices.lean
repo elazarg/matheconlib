@@ -13,8 +13,8 @@ public import MathEconLib.Probability.FinDist.Mixture
 
 A safe prescription contributes a vector of net state inflows and one of reward
 surpluses. A mixture balances all flows and meets all floors unless some prices
-make every prescription strictly unprofitable. The finite menu in the implementation
-theorem lets different terms of the mixture use different profiles at the same state.
+make every prescription strictly unprofitable. The resulting mixture may count several
+different prescriptions at a single state.
 -/
 
 @[expose] public section
@@ -38,21 +38,6 @@ theorem continuous_profit (f : S → ℝ) (w : I → ℝ) :
   exact (continuous_finsetSum _ fun _ _ =>
     continuous_const.mul ((continuous_joint_mean _).sub continuous_const)).add
       ((continuous_joint_mean _).sub continuous_const)
-
-theorem compact_admits {w : I → ℝ} {η : ℝ} (m : S → I → ℝ) (s : S) :
-    IsCompact {x : Mix A s | G.Admits m w η C x} := by
-  apply IsClosed.isCompact
-  have hc : Continuous (fun x : Mix A s => hazard G C x) := by
-    simp only [hazard, transition_mean]
-    exact continuous_joint_mean _
-  have eq : {x : Mix A s | G.Admits m w η C x} =
-      {x | hazard G C x = 0} ∩ ⋂ i, ⋂ d, {x | G.ordinary s m x i d ≤ w i + η} := by
-    ext x
-    simp only [Set.mem_inter_iff, Set.mem_iInter, Set.mem_ofPred, Admits]
-    exact and_congr ⟨hazard_zero, fun h => hazard_closed h.le⟩ Iff.rfl
-  rw [eq]
-  exact (isClosed_eq hc continuous_const).inter (isClosed_iInter fun i =>
-    isClosed_iInter fun d => isClosed_le (continuous_play_mean _ _ _) continuous_const)
 
 open Classical in
 private def contribution (G : Game A) (c : I → ℝ) (s : S) (x : Mix A s) :
@@ -84,33 +69,29 @@ theorem statewise_of_no_prices (cap : G.Cap m) (hc : ∀ s ∈ C, m s = c)
   rcases mixture_or_prices compact with ⟨D, _, p, v, hv, flow, pay⟩ | ⟨f, w, e, hw, he, h⟩
   · simp only [K, Set.mem_iUnion, exists_prop, Set.mem_image, Set.mem_ofPred_eq] at hv
     choose s hs x hx eq using hv
-    let y (t : S) (d : D) : Mix A t := Function.update
-      (fun u i => pointMass (Classical.arbitrary (A u i))) (s d) (x d) t
-    have same (d : D) : y (s d) d = x d := Function.update_self _ _ _
     let b (i : I) := p.mean fun d => (joint (x d)).mean (fun a => G.reward (s d) a i)
-    have O : SafeOccupation G m c b C D := {
-      x := y
-      μ := p.graph s
-      support := fun q hq => by
-        rw [p.graph_support s q hq, same]
-        exact ⟨hs _, hx _⟩
-      invariant := fun f => by
-        rw [Law.graph_mean, Law.graph_mean]
-        simp only [same]
-        apply sub_eq_zero.mp
-        rw [← Law.sub]
-        simp_rw [← net (c := c), eq, ← Law.sum]
-        exact sum_eq_zero fun t _ => by
-          simp_rw [mul_comm ((v _).1 t), Law.smul, flow, mul_zero]
-      reward := fun i => by rw [Law.graph_mean]; simp only [same, b]
-      common := hc
-      floor := fun i => by
-        have h := pay i
-        simp_rw [← eq, contribution, Law.sub, Law.const] at h
-        exact sub_nonneg.mp h
-      connect := connect
-    }
-    exact O.statewise cap s₀ hs₀
+    have floor (i) : c i ≤ b i := by
+      have h := pay i
+      simp_rw [← eq, contribution, Law.sub, Law.const] at h
+      exact sub_nonneg.mp h
+    refine menu_statewise (D := D) G m b s₀ cap fun ρ hp => ⟨{
+      C := C
+      site := s
+      x := x
+      μ := p
+      floor := fun t ht i => (congrFun (hc t ht) i).le.trans (floor i)
+      safe := fun d => ⟨hs d,(hx d).1, fun i a =>
+        ((hx d).2 i a).trans (add_le_add (floor i) hp.le)⟩
+      connect := (connect ρ hp).raise (fun i => add_le_add_left (floor i) _)
+      invariant := ?_
+      reward := fun _ => rfl
+    },hs₀⟩
+    intro f
+    apply sub_eq_zero.mp
+    rw [← Law.sub]
+    simp_rw [← net (c := c), eq, ← Law.sum]
+    exact sum_eq_zero fun t _ => by
+      simp_rw [mul_comm ((v _).1 t), Law.smul, flow, mul_zero]
   · refine (rule f w e hw he fun s hs x hx => ?_).elim
     have hh := h (contribution G c s x)
       (Set.mem_iUnion₂.mpr ⟨s, hs, Set.mem_image_of_mem _ hx⟩)

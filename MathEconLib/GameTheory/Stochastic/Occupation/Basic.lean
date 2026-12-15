@@ -28,8 +28,8 @@ variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {m : S → I → ℝ} {b : I → ℝ} {ρ : ℝ}
 
-/-- The public memory includes the current date within a cycle. The two
-continuation potentials allow different errors at its starting states. -/
+/-- The public memory includes the current date within a cycle. A single
+continuation correction centers the residual at the start of each cycle. -/
 structure Plan (G : Game A) (m : S → I → ℝ) (b : I → ℝ) (ρ : ℝ) where
   /-- Internal memory states of the plan. -/
   Q : Type
@@ -39,26 +39,19 @@ structure Plan (G : Game A) (m : S → I → ℝ) (b : I → ℝ) (ρ : ℝ) whe
   mix : Q → ∀ s, Mix A s
   /-- Memory update after the public actions are observed. -/
   step : Q → ∀ s, Joint A s → Q
-  /-- Upper continuation correction. -/
-  hi : Q → S → I → ℝ
-  /-- Lower continuation correction. -/
-  lo : Q → S → I → ℝ
-  /-- Common bound on the continuation corrections. -/
+  /-- Expected excess on the unfinished part of this cycle. -/
+  bias : Q → S → I → ℝ
+  /-- Uniform bound on the continuation correction. -/
   K : ℝ
   nonneg : 0 ≤ K
-  upper : ∀ q s i, |hi q s i| ≤ K
-  lower : ∀ q s i, |lo q s i| ≤ K
+  bound : ∀ q s i, |bias q s i| ≤ K
   stay : ∀ q s, valid q s → ∀ a, 0 < (joint (mix q s)).mass a →
     ∀ t, 0 < (G.move s a).mass t → valid (step q s a) t
   floor : ∀ q s, valid q s → ∀ i, m s i ≤ b i
   safe : ∀ q s, valid q s → ∀ i d,
     (play i (mix q s) d).mean (fun a => (G.move s a).mean fun t => m t i) ≤ b i + ρ
-  drift_hi : ∀ q s, valid q s → ∀ i,
-    (joint (mix q s)).mean (fun a => G.reward s a i +
-      (G.move s a).mean (fun t => hi (step q s a) t i)) ≤ hi q s i + b i + ρ
-  drift_lo : ∀ q s, valid q s → ∀ i,
-    lo q s i + b i - ρ ≤ (joint (mix q s)).mean (fun a => G.reward s a i +
-      (G.move s a).mean (fun t => lo (step q s a) t i))
+  drift : ∀ q s, valid q s → ∀ i, |(joint (mix q s)).mean (fun a => G.reward s a i +
+    (G.move s a).mean (fun t => bias (step q s a) t i)) - (bias q s i + b i)| ≤ ρ
 
 /-- Expected cumulative reward over the first `n` stages. -/
 def total (G : Game A) (s : S) (σ : Profile A) (i : I) (n : ℕ) :=
@@ -198,7 +191,7 @@ variable (P : Plan G m b ρ)
 
 /-- Stage outcome including the change in continuation value. -/
 def outcome (q : P.Q) (s : S) (i : I) (a : Joint A s) : ℝ :=
-  G.reward s a i + (G.move s a).mean (fun t => P.hi (P.step q s a) t i)
+  G.reward s a i + (G.move s a).mean (fun t => P.bias (P.step q s a) t i)
 
 /-- Public score increment at the current memory and state. -/
 def score (q : P.Q) (s : S) (i : I) (d : A s i) : ℝ :=
@@ -218,7 +211,7 @@ theorem score_bound (q : P.Q) (s : S) (i : I) (d : A s i) :
     |P.score q s i d| ≤ P.L := by
   have hb (a : Joint A s) : |P.outcome q s i a| ≤ G.B + P.K :=
     (abs_add_le _ _).trans (add_le_add (G.bounded s a i)
-      (Law.bound _ fun t => P.upper _ t i))
+      (Law.bound _ fun t => P.bound _ t i))
   refine (abs_sub _ _).trans ?_
   rw [L, two_mul]
   exact add_le_add (Law.bound _ hb) (Law.bound _ hb)
@@ -373,20 +366,21 @@ variable (P : Plan G m b ρ) (U : Punish G m ρ) (Z : Barrier ρ P.L)
 
 theorem honest (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (i : I) (n : ℕ)
     (q : P.Q) (s : S) (hv : P.valid q s) (w : I → ℝ) (hw : ∀ j, 0 ≤ w j) :
-    n * (b i - ρ) + P.lo q s i - P.K - n * P.cost Z univ w ≤
+    n * (b i - ρ) + P.bias q s i - P.K - n * P.cost Z univ w ≤
       total G s (P.policy U q w) i n := by
   induction n generalizing q s w with
   | zero =>
     simp only [Nat.cast_zero,zero_mul,zero_add,sub_zero,total,range_zero,sum_empty]
-    exact sub_nonpos.mpr (abs_le.mp (P.lower _ _ _)).2
+    exact sub_nonpos.mpr (abs_le.mp (P.bound _ _ _)).2
   | succ n ih =>
     let x := P.mix q s
     let C := fun a => P.cost Z univ (P.advance q w s a)
-    let R := fun a => G.reward s a i + (G.move s a).mean
-      (fun t => P.lo (P.step q s a) t i)
+    let R := P.outcome q s i
     have hC : (joint x).mean C ≤ P.cost Z univ w :=
       P.cost_mean Z hρ q hw s univ x (fun _ _ => rfl)
-    have hR : P.lo q s i + b i - ρ ≤ (joint x).mean R := P.drift_lo q s hv i
+    have hR : P.bias q s i + b i - ρ ≤ (joint x).mean R := by
+      rw [sub_le_comm,←neg_sub]
+      exact neg_le.mp (abs_le.mp (P.drift q s hv i)).1
     have hc := P.cost_nonneg Z univ (w := w) fun j =>
       (neg_nonpos.mpr P.L_nonneg).trans (hw j)
     rw [total_step,policy_first]
@@ -398,7 +392,7 @@ theorem honest (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (i : I) (n : ℕ)
       _ ≤ _ := by
         refine Law.mono_support _ fun a ha => ?_
         have htail (t : S) (ht : 0 < (G.move s a).mass t) :
-            n * (b i - ρ) + P.lo (P.step q s a) t i - P.K - n * C a ≤
+            n * (b i - ρ) + P.bias (P.step q s a) t i - P.K - n * C a ≤
               total G t (after (P.policy U q w) s a) i n := by
           rcases P.alarm_on q w s a ha with ⟨eq,h⟩ | ⟨j,eq,h⟩
           · rw [P.policy_continue U q w s a eq]
@@ -409,33 +403,33 @@ theorem honest (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (i : I) (n : ℕ)
               linarith only [hρ,hcharge,(abs_le.mp (bb i)).2]
             have low := (abs_le.mp (total_bound (G := G) t
               (after (P.policy U q w) s a) i n)).1
-            linarith only [low, (abs_le.mp (P.lower (P.step q s a) t i)).2,
+            linarith only [low, (abs_le.mp (P.bound (P.step q s a) t i)).2,
               mul_le_mul_of_nonneg_left bad (Nat.cast_nonneg (α := ℝ) n)]
         have h := (G.move s a).mono_support htail
         rw [Law.sub, Law.sub, Law.add, Law.const, Law.const, Law.const] at h
-        dsimp only [R]
+        dsimp only [R,outcome]
         linarith only [h]
 
 /-- Additive margin for the cumulative reward estimate. -/
 def margin := U.C + P.K + P.L + 2 * G.B
 
 theorem enough (q : P.Q) (s : S) (i : I) {w : ℝ} (hw : -P.L ≤ w) :
-    U.C + 2 * G.B ≤ P.hi q s i + w + P.margin U := by
+    U.C + 2 * G.B ≤ P.bias q s i + w + P.margin U := by
   unfold margin
-  linarith only [(abs_le.mp (P.upper q s i)).1, hw]
+  linarith only [(abs_le.mp (P.bound q s i)).1, hw]
 
 /-- At a supported move the same continuation estimate covers survival,
 correct detection and the selection of a different player. -/
 theorem tail (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (i : I) (n : ℕ)
     (ih : ∀ q s, P.valid q s → ∀ w : I → ℝ, (∀ j, 0 ≤ w j) →
       ∀ ν, Deviation (P.policy U q w) ν i →
-      total G s ν i n ≤ n * (b i + 2*ρ) + P.hi q s i + w i + P.margin U +
+      total G s ν i n ≤ n * (b i + 2*ρ) + P.bias q s i + w i + P.margin U +
         n * P.cost Z (univ.erase i) w)
     (q : P.Q) (s : S) (hv : P.valid q s) (w : I → ℝ) (hw : ∀ j, 0 ≤ w j)
     (τ : Profile A) (hd : Deviation (P.policy U q w) τ i)
     (a : Joint A s) (ha : 0 < (joint (P.mix q s)).mass a)
     (t : S) (ht : 0 < (G.move s a).mass t) :
-    total G t (after τ s a) i n ≤ n * (b i + 2*ρ) + P.hi (P.step q s a) t i +
+    total G t (after τ s a) i n ≤ n * (b i + 2*ρ) + P.bias (P.step q s a) t i +
       P.advance q w s a i + P.margin U +
       n * P.cost Z (univ.erase i) (P.advance q w s a) := by
   have ne := P.stay q s hv a ha t ht
@@ -462,7 +456,7 @@ theorem tail (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (i : I) (n : ℕ)
 theorem deviation (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (i : I) (n : ℕ)
     (q : P.Q) (s : S) (hv : P.valid q s) (w : I → ℝ) (hw : ∀ j, 0 ≤ w j)
     (τ : Profile A) (hd : Deviation (P.policy U q w) τ i) :
-    total G s τ i n ≤ n * (b i + 2*ρ) + P.hi q s i + w i + P.margin U +
+    total G s τ i n ≤ n * (b i + 2*ρ) + P.bias q s i + w i + P.margin U +
       n * P.cost Z (univ.erase i) w := by
   induction n generalizing q s w τ with
   | zero =>
@@ -512,9 +506,9 @@ theorem deviation (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (i : I) (n : ℕ)
           linarith only [mul_le_mul_of_nonneg_left hg hn, he, hc, mul_nonneg hn hc,
             (abs_le.mp (bb i)).1, hρ]
     · have hR : μ.mean (P.outcome q s i) - P.score q s i d ≤
-          P.hi q s i + b i + ρ := by
-        have h : (joint x).mean (P.outcome q s i) ≤ P.hi q s i + b i + ρ :=
-          P.drift_hi q s hv i
+          P.bias q s i + b i + ρ := by
+        have h : (joint x).mean (P.outcome q s i) ≤ P.bias q s i + b i + ρ :=
+          sub_le_iff_le_add'.mp (abs_le.mp (P.drift q s hv i)).2
         unfold score
         exact (sub_sub_cancel _ _).le.trans h
       calc
@@ -577,7 +571,7 @@ theorem anchor (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (q : P.Q) (s : S)
     rw [← sub_le_iff_le_add,avg,le_div_iff₀ h0]
     change _ ≤ total G s _ i n
     linarith only [lo, mul_le_mul_of_nonneg_left sm h0.le, hM, km, big,
-      (abs_le.mp (P.lower q s i)).1, mul_nonneg h0.le hρ.le]
+      (abs_le.mp (P.bound q s i)).1, mul_nonneg h0.le hρ.le]
   · intro τ hd
     have hi := P.deviation U Z hρ bb i n q s hv w (fun _ => hM) τ hd
     have sm : P.cost Z (univ.erase i) w ≤ ρ := small _
@@ -585,7 +579,7 @@ theorem anchor (hρ : 0 < ρ) (bb : ∀ i, |b i| ≤ G.B) (q : P.Q) (s : S)
     change total G s _ i n ≤ _
     dsimp only [w] at hi sm
     linarith only [hi, mul_le_mul_of_nonneg_left sm h0.le, big,
-      (abs_le.mp (P.upper q s i)).2, P.nonneg]
+      (abs_le.mp (P.bound q s i)).2, P.nonneg]
 
 end Occupation.Plan
 
@@ -603,15 +597,11 @@ theorem occupation_statewise (G : Game A) (m : S → I → ℝ) (b : I → ℝ) 
 end MathEconLib.GameTheory.Stochastic.Game
 end
 
-/-! Scheduling an invariant occupation without shared randomization.
-We minimize scalar cumulative excesses over finite deterministic lists of
-state-dependent prescriptions. Communication bounds the difference of the
-optimal scalar excesses at any two starting states independently of time. -/
 noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Game.Occupation
 open Finset Filter Discounted
 
-variable {I S D : Type} [Fintype I] [DecidableEq I] [Fintype S] [Fintype D]
+variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {m : S → I → ℝ} {b : I → ℝ} {ρ : ℝ}
 
@@ -628,189 +618,5 @@ theorem transition_mean {s : S} (x : Mix A s) (f : S → ℝ) :
   rw [sum_comm]
   simp only [mul_sum]
 
-/-- A possible step inside the designated state set. -/
-def Link (G : Game A) (C : Finset S) (x : ∀ s, D → Mix A s) (s t : S) : Prop :=
-  s ∈ C ∧ t ∈ C ∧ ∃ d, 0 < (transition G (x s d)).mass t
-
-/-- All menu entries are independent products. Entries receiving zero
-occupation mass may be used for communication. -/
-structure Menu (G : Game A) (m : S → I → ℝ) (b : I → ℝ) (ρ : ℝ)
-    (D : Type) [Fintype D] where
-  /-- States within which the plan operates. -/
-  C : Finset S
-  /-- Mixed actions indexed by state and menu entry. -/
-  x : ∀ s, D → Mix A s
-  floor : ∀ s ∈ C, ∀ i, m s i ≤ b i
-  safe : ∀ s ∈ C, ∀ k i d, (play i (x s k) d).mean
-    (fun a => (G.move s a).mean fun t => m t i) ≤ b i + ρ
-  closed : ∀ s ∈ C, ∀ d t, 0 < (transition G (x s d)).mass t → t ∈ C
-  connect : ∀ s ∈ C, ∀ t ∈ C, Relation.ReflTransGen (Link G C x) s t
-  /-- Proposed frequencies of states and menu entries. -/
-  μ : Law (S × D)
-  support : ∀ p, 0 < μ.mass p → p.1 ∈ C
-  invariant : ∀ f : S → ℝ,
-    μ.mean (fun p => (transition G (x p.1 p.2)).mean f) = μ.mean (fun p => f p.1)
-  reward : ∀ i, μ.mean (fun p => (joint (x p.1 p.2)).mean
-    (fun a => G.reward p.1 a i)) = b i
-
-namespace Menu
-variable (M : Menu G m b ρ D)
-
-/-- Transition law of a state and menu entry. -/
-def P (s : S) (d : D) : Law S := transition G (M.x s d)
-
-/-- Expected reward of a state and menu entry. -/
-def r (s : S) (d : D) (i : I) := (joint (M.x s d)).mean (fun a => G.reward s a i) - b i
-
-include M in
-theorem bound (i : I) : |b i| ≤ G.B := by
-  rw [← M.reward i]
-  exact Law.bound _ fun p => Law.bound _ fun a => G.bounded _ a i
-
-theorem r_bound (s : S) (d : D) (i : I) : |M.r s d i| ≤ 2*G.B := by
-  rw [r,two_mul]
-  exact (abs_sub _ _).trans (add_le_add (Law.bound _ fun a => G.bounded _ a i) (M.bound i))
-
-theorem dot_zero (u : I → ℝ) : M.μ.mean (fun p => tilt u (M.r p.1 p.2)) = 0 := by
-  rw [← tilt_mean M.μ u (fun p => M.r p.1 p.2)]
-  simp only [tilt, r, Law.sub, M.reward, Law.const,sub_self,mul_zero,sum_const_zero]
-
-/-- At each date a deterministic table chooses a menu entry at each state. -/
-def val : List (S → D) → S → I → ℝ
-  | [], _, _ => 0
-  | f :: l, s, i => M.r s (f s) i + (M.P s (f s)).mean (fun t => val l t i)
-
-theorem val_bound (l : List (S → D)) (s : S) (i : I) :
-    |M.val l s i| ≤ l.length * (2*G.B) := by
-  induction l generalizing s with
-  | nil => simp [val]
-  | cons f l ih =>
-    rw [val,List.length_cons,Nat.cast_succ,add_mul,one_mul,add_comm (_ * (2*G.B))]
-    exact (abs_add_le _ _).trans (add_le_add (M.r_bound _ _ _) (Law.bound _ fun t => ih t))
-
-/-- Scalarized expected payoff of a finite schedule. -/
-def score (u : I → ℝ) (l : List (S → D)) (s : S) := tilt u (M.val l s)
-
-theorem score_cons (u : I → ℝ) (l : List (S → D)) (f : S → D) (s : S) :
-    M.score u (f :: l) s = tilt u (M.r s (f s)) +
-      (M.P s (f s)).mean (M.score u l) := by
-  unfold score tilt
-  simp only [val,mul_add,sum_add_distrib,← Law.smul,Law.sum]
-
-theorem path {s t : S} (h : Relation.ReflTransGen (Link G M.C M.x) s t) :
-    ∃ K : ℝ, 0 ≤ K ∧ ∀ (v : S → ℝ) (R : ℝ), 0 ≤ R →
-      (∀ u ∈ M.C, v u ≤ v s) →
-      (∀ u ∈ M.C, ∀ d, v u ≤ (M.P u d).mean v + R) →
-      v s - v t ≤ K * R := by
-  induction h with
-  | refl => exact ⟨0,le_rfl,fun _ _ _ _ _ => by simp⟩
-  | @tail x y h e ih =>
-    obtain ⟨K,hK,hh⟩ := ih
-    obtain ⟨hx,hy,d,hd⟩ := e
-    let p := M.P x d
-    change 0 < p.mass y at hd
-    refine ⟨(K+1) / p.mass y, by positivity, ?_⟩
-    intro v R hR hm hb
-    have hu := hh v R hR hm hb
-    have hn (z : S) (_ : z ∈ univ) : 0 ≤ p.mass z * (v s - v z) := by
-      rcases (p.pos z).eq_or_lt with hz | hp
-      · rw [← hz,zero_mul]
-      exact mul_nonneg hp.le (sub_nonneg.mpr (hm z (M.closed x hx d z hp)))
-    have hh' : p.mass y * (v s - v y) ≤ p.mean (fun z => v s - v z) :=
-      single_le_sum hn (mem_univ y)
-    rw [Law.sub,Law.const] at hh'
-    rw [div_mul_eq_mul_div, le_div_iff₀ hd]
-    have hb' : v x ≤ p.mean v + R := hb x hx d
-    linarith only [hu,hh',hb']
-
-theorem span : ∃ K : ℝ, 0 ≤ K ∧ ∀ (s : S), s ∈ M.C →
-    ∀ (v : S → ℝ) (R : ℝ), 0 ≤ R →
-    (∀ u ∈ M.C, ∀ d, v u ≤ (M.P u d).mean v + R) →
-    v s ≤ M.μ.mean (fun p => v p.1) + K * R := by
-  choose k hk hp using fun s t : ↥M.C =>
-    M.path (M.connect s s.property t t.property)
-  let K := ∑ s, ∑ t, k s t
-  refine ⟨K, sum_nonneg fun _ _ => sum_nonneg fun _ _ => hk _ _, ?_⟩
-  intro s hs v R hR hb
-  obtain ⟨u,hu,hm⟩ := exists_max_image M.C v ⟨s,hs⟩
-  have cmp (p : S × D) (h : 0 < M.μ.mass p) : v s - K*R ≤ v p.1 := by
-    let a : ↥M.C := ⟨u,hu⟩
-    let c : ↥M.C := ⟨p.1,M.support p h⟩
-    have hk' : k a c ≤ K :=
-      (single_le_sum (f := k a) (fun _ _ => hk _ _) (mem_univ c)).trans
-        (single_le_sum (f := fun s => ∑ t, k s t)
-          (fun _ _ => sum_nonneg fun _ _ => hk _ _) (mem_univ a))
-    have step : v u - v p.1 ≤ K * R :=
-      (hp a c v R hR hm hb).trans (mul_le_mul_of_nonneg_right hk' hR)
-    linarith only [step,hm s hs]
-  have h := M.μ.mono_support (f := fun _ => v s - K * R) (g := fun p => v p.1) cmp
-  rw [Law.const] at h
-  exact sub_le_iff_le_add.mp h
-
-variable [Nonempty D]
-
-/-- First choice minimizing the score given the remaining schedule. -/
-def next (u : I → ℝ) (l : List (S → D)) (s : S) : D :=
-  (exists_min_image univ
-    (fun d => tilt u (M.r s d) + (M.P s d).mean (M.score u l)) univ_nonempty).choose
-
-/-- Optimal schedule for the given linear objective and horizon. -/
-def best (u : I → ℝ) : ℕ → List (S → D)
-  | 0 => []
-  | n+1 => let l := best u n; M.next u l :: l
-
-theorem best_length (u : I → ℝ) (n : ℕ) : (M.best u n).length = n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [best,List.length_cons,ih]
-
-theorem best_step (u : I → ℝ) (n : ℕ) (s : S) (d : D) :
-    M.score u (M.best u (n + 1)) s ≤ tilt u (M.r s d) +
-      (M.P s d).mean (M.score u (M.best u n)) := by
-  rw [best, score_cons]
-  exact (exists_min_image univ (fun j => tilt u (M.r s j) +
-    (M.P s j).mean (M.score u (M.best u n))) univ_nonempty).choose_spec.2 d (mem_univ _)
-
-theorem best_mean (u : I → ℝ) (n : ℕ) :
-    M.μ.mean (fun p => M.score u (M.best u n) p.1) ≤ 0 := by
-  induction n with
-  | zero => simp [best,score,tilt,val,Law.const]
-  | succ n ih =>
-    refine (M.μ.mono (fun p => M.best_step u n p.1 p.2)).trans ?_
-    rw [Law.add, dot_zero, zero_add]
-    exact (M.invariant (M.score u (M.best u n))).le.trans ih
-
-theorem best_shift (u : I → ℝ) {R : ℝ} (hb : ∀ s d, |tilt u (M.r s d)| ≤ R)
-    (n : ℕ) (s : S) : M.score u (M.best u n) s ≤ M.score u (M.best u (n + 1)) s + R := by
-  induction n generalizing s with
-  | zero =>
-    simp only [best,score_cons]
-    have hz : M.score u [] = fun _ => 0 := by funext t; simp [score,tilt,val]
-    rw [hz, Law.const]
-    linarith only [(abs_le.mp (hb s (M.next u [] s))).1]
-  | succ n ih =>
-    let d := M.next u (M.best u (n + 1)) s
-    have h := (M.P s d).mono ih
-    rw [Law.add,Law.const] at h
-    change _ ≤ M.score u (M.next u (M.best u (n + 1)) :: M.best u (n + 1)) s + R
-    rw [score_cons]
-    exact (M.best_step u n s d).trans (by
-      dsimp only [d] at h ⊢
-      linarith only [h])
-
-theorem uniform_scalar :
-    ∃ K : ℝ, 0 ≤ K ∧ ∀ (u : I → ℝ) (R : ℝ), 0 ≤ R →
-      (∀ s d, |tilt u (M.r s d)| ≤ R) →
-      ∀ n s, s ∈ M.C → M.score u (M.best u n) s ≤ K * R := by
-  obtain ⟨K,hK,hs⟩ := M.span
-  refine ⟨2*K,by positivity,?_⟩
-  intro u R hR hb n s hs'
-  have cmp (t : S) (_ : t ∈ M.C) (d : D) :
-      M.score u (M.best u n) t ≤ (M.P t d).mean (M.score u (M.best u n)) + 2*R := by
-    linarith only [M.best_shift u hb n t, M.best_step u n t d, (abs_le.mp (hb t d)).2]
-  have h := hs s hs' _ _ (by positivity : 0 ≤ 2*R) cmp
-  linarith only [h,M.best_mean u n]
-
-end Menu
 end MathEconLib.GameTheory.Stochastic.Game.Occupation
 end

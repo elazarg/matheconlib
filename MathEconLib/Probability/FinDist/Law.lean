@@ -449,26 +449,4 @@ theorem blend_limit (p : Law T) (a : T) : Tendsto (blend p a) atTop (𝓝 p) := 
 
 end
 
-section
-variable {D : Type} [Fintype D]
-
-/-- Embed the distribution by adding unused labels of zero mass. -/
-def extendLabels (p : Law (S × D)) : Law (S × (D ⊕ S)) where
-  val q := match q.2 with
-    | .inl d => p.mass (q.1,d)
-    | .inr _ => 0
-  property := ⟨by
-    rintro ⟨s,d|t⟩
-    · exact p.pos (s,d)
-    exact le_rfl, by
-    rw [Fintype.sum_prod_type, ← p.total, Fintype.sum_prod_type]
-    simp [Fintype.sum_sum_type]⟩
-
-theorem extendLabels_mean (p : Law (S × D)) (f : S × (D ⊕ S) → ℝ) :
-    (extendLabels p).mean f = p.mean (fun q => f (q.1,.inl q.2)) := by
-  simp only [Law.mean, Law.mass, extendLabels, Fintype.sum_prod_type, Fintype.sum_sum_type,
-    zero_mul, sum_const_zero, add_zero]
-
-end
-
 end MathEconLib.Probability

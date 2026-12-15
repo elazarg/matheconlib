@@ -97,31 +97,6 @@ theorem mixture_or_prices {S I : Type} [Fintype S] [Fintype I]
     · intro i
       simpa [Prod.snd_sum, Finset.sum_apply, Law.mean, Law.mass] using (mem_Ici.mp hx₂) i
 
-namespace Law
-
-variable {D S : Type} [Fintype D] [Fintype S] (p : Law D) (s : D → S)
-
-open Classical in
-/-- Joint law of a deterministic observation and the underlying outcome. -/
-noncomputable def graph : Law (S × D) where
-  val q := if q.1 = s q.2 then p.mass q.2 else 0
-  property := by
-    refine ⟨fun q => ite_nonneg (p.pos _) le_rfl, ?_⟩
-    rw [Fintype.sum_prod_type, Finset.sum_comm]
-    simpa using p.total
-
-theorem graph_support (q : S × D) (h : 0 < (p.graph s).mass q) : q.1 = s q.2 := by
-  by_contra ne
-  simp [graph, mass_mk, ne] at h
-
-theorem graph_mean (f : S × D → ℝ) :
-    (p.graph s).mean f = p.mean (fun d => f (s d, d)) := by
-  classical
-  unfold mean
-  rw [Fintype.sum_prod_type, Finset.sum_comm]
-  simp [graph, mass_mk, ite_mul]
-
-end Law
 end Probability
 end MathEconLib
 
