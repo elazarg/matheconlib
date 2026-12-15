@@ -62,6 +62,7 @@ public import MathEconLib.DynamicProgramming.Bellman
 public import MathEconLib.ForMathlib.AbsolutelyContinuous
 public import MathEconLib.ForMathlib.Analysis.Abel
 public import MathEconLib.ForMathlib.Analysis.Arc
+public import MathEconLib.ForMathlib.Analysis.AsymptoticallyNonneg
 public import MathEconLib.ForMathlib.Analysis.CalculusImports
 public import MathEconLib.ForMathlib.Analysis.DiscountedTracker
 public import MathEconLib.ForMathlib.Analysis.FiniteDimensionalImports
