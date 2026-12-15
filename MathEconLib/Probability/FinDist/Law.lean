@@ -1,0 +1,298 @@
+/-
+Copyright (c) 2026 Yannik Ole Schiffner. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Yannik Ole Schiffner
+-/
+module
+
+public import MathEconLib.ForMathlib.Analysis.Abel
+public import MathEconLib.ForMathlib.Analysis.QuadraticBounds
+public import MathEconLib.Probability.FinDist.Simplex
+public import MathEconLib.Probability.FinDist.Expect
+
+/-!
+# Real expectations and independent products of finite distributions
+
+Adapted for MathEconLib from [Schiffner (2026)](https://doi.org/10.5281/zenodo.25130585).
+-/
+
+@[expose] public section
+
+noncomputable section
+namespace MathEconLib.Probability
+open Finset
+
+/-- A probability law on a finite sample space. -/
+abbrev Law (T : Type) [Fintype T] := FinDist T
+
+variable {T : Type} [Fintype T]
+
+/-- Probability mass function viewed as a real function. -/
+def Law.mass (p : Law T) := p.val
+
+@[simp] theorem Law.mass_mk (f : T → ℝ) (h) :
+    ∀ t, Law.mass (T := T) ⟨f, h⟩ t = f t := fun _ => rfl
+
+theorem Law.pos (p : Law T) (t : T) : 0 ≤ p.mass t := p.nonneg t
+theorem Law.total (p : Law T) : ∑ t, p.mass t = 1 := p.sum_one
+
+/-- Expectation of a real-valued function under a finite distribution. -/
+def Law.mean (p : Law T) (f : T → ℝ) : ℝ := ∑ t, p.mass t * f t
+
+theorem Law.mean_eq_expect (p : Law T) (f : T → ℝ) : p.mean f = p.expect f := rfl
+
+theorem Law.bound (p : Law T) {f : T → ℝ} {B : ℝ} (h : ∀ t, |f t| ≤ B) :
+    |p.mean f| ≤ B := by
+  simpa only [mean_eq_expect, FinDist.expect_const, sub_zero] using
+    p.abs_expect_sub_le_of_forall f (fun _ ↦ 0) (C := B) (fun t ↦ by simpa using h t)
+
+theorem Law.const (p : Law T) (c : ℝ) : p.mean (fun _ => c) = c := p.expect_const c
+
+namespace Law
+variable {T : Type} [Fintype T] (p : Law T)
+theorem mono_support {f g : T → ℝ} (h : ∀ t, 0 < p.mass t → f t ≤ g t) :
+    p.mean f ≤ p.mean g := by
+  apply sum_le_sum
+  intro t _
+  rcases (p.pos t).eq_or_lt with hn | hp
+  · simp [← hn]
+  exact mul_le_mul_of_nonneg_left (h t hp) hp.le
+
+theorem mono {f g : T → ℝ} (h : ∀ t, f t ≤ g t) : p.mean f ≤ p.mean g :=
+  p.mono_support fun t _ => h t
+
+theorem nonneg {f : T → ℝ} (h : ∀ t, 0 ≤ f t) : 0 ≤ p.mean f :=
+  (p.const 0).symm.le.trans (p.mono h)
+
+theorem congr_support {f g : T → ℝ} (h : ∀ t, 0 < p.mass t → f t = g t) :
+    p.mean f = p.mean g :=
+  le_antisymm (p.mono_support fun t ht => (h t ht).le)
+    (p.mono_support fun t ht => (h t ht).ge)
+
+theorem add (f g : T → ℝ) :
+    p.mean (fun t => f t + g t) = p.mean f + p.mean g := p.expect_add f g
+
+theorem sub (f g : T → ℝ) :
+    p.mean (fun t => f t - g t) = p.mean f - p.mean g := p.expect_sub f g
+
+theorem smul (c : ℝ) (f : T → ℝ) :
+    p.mean (fun t => c * f t) = c * p.mean f := p.expect_smul c f
+
+theorem sum {J : Type} (s : Finset J) (f : J → T → ℝ) :
+    (∑ j ∈ s, p.mean (f j)) = p.mean fun t => ∑ j ∈ s, f j t := by
+  simp only [mean, mul_sum]
+  exact sum_comm
+
+theorem div (f : T → ℝ) (c : ℝ) :
+    p.mean (fun t => f t / c) = p.mean f / c := by
+  simp only [mean, div_eq_mul_inv, ← mul_assoc, sum_mul]
+
+theorem avg_mean (f : ℕ → T → ℝ) (n : ℕ) :
+    avg (fun k => p.mean (f k)) n = p.mean fun t => avg (fun k => f k t) n := by
+  simp only [avg, p.sum _ f, div]
+end Law
+
+namespace Law
+variable {T : Type} [Fintype T]
+
+theorem some_mass (p : Law T) : ∃ t, 0 < p.mass t := p.exists_pmf_pos
+
+theorem at_ceiling (p : Law T) {f : T → ℝ} {a : ℝ} (h : a ≤ p.mean f)
+    (hu : ∀ t, 0 < p.mass t → f t ≤ a) (t : T) (ht : 0 < p.mass t) : f t = a := by
+  have hp (s : T) (_ : s ∈ univ) : 0 ≤ p.mass s * (a - f s) := by
+    rcases (p.pos s).eq_or_lt with he | hs
+    · simp [← he]
+    exact mul_nonneg hs.le (sub_nonneg.mpr (hu s hs))
+  have hs : p.mean (fun s => a - f s) ≤ 0 := by
+    rw [sub, const]
+    exact sub_nonpos.mpr h
+  have hx := (single_le_sum hp (mem_univ t)).trans hs
+  exact le_antisymm (hu t ht) (sub_nonpos.mp (nonpos_of_mul_nonpos_right hx ht))
+
+theorem below (p : Law T) {f : T → ℝ} {a : ℝ} (hu : ∀ t, 0 < p.mass t → f t < a) :
+    p.mean f < a := by
+  by_contra! h
+  obtain ⟨t, ht⟩ := p.some_mass
+  exact (hu t ht).ne (p.at_ceiling h (fun u ho => (hu u ho).le) t ht)
+
+end Law
+
+namespace Law
+variable {T : Type} [Fintype T]
+
+open Classical in
+/-- Point indicator with its mean subtracted. -/
+def centered (p : Law T) (v t : T) : ℝ := (if t = v then 1 else 0) - p.mass v
+
+open Classical in
+theorem centered_mean (p : Law T) (v : T) : p.mean (p.centered v) = 0 := by
+  unfold centered
+  rw [sub, const]
+  simp [mean]
+
+theorem mass_one_unique (p : Law T) {t v : T} (ht : p.mass t = 1) (hv : 0 < p.mass v) :
+    v = t := by
+  classical
+  have he := p.at_ceiling (f := fun z => if z = t then 1 else 0) (a := 1)
+    (by simp [mean, ht]) (fun z _ => by split <;> norm_num) v hv
+  split at he
+  · assumption
+  · norm_num at he
+
+end Law
+open Classical in
+/-- Distribution concentrated at a single point. -/
+def pointMass (d : T) : Law T where
+  val a := if a = d then 1 else 0
+  property := by simpa only [eq_comm] using! (FinDist.pure d).property
+
+theorem pointMass_mean (d : T) (f : T → ℝ) : (pointMass d).mean f = f d := by
+  classical
+  simp [Law.mean, pointMass]
+
+theorem continuous_mass (a : T) : Continuous (fun p : Law T => p.mass a) :=
+  (continuous_apply a).comp (show Continuous (Law.mass (T := T)) from continuous_induced_dom)
+
+theorem mass_le_one (p : Law T) (a : T) : p.mass a ≤ 1 :=
+  (single_le_sum (f := p.mass) (fun b _ => p.pos b) (mem_univ a)).trans_eq p.total
+
+theorem mass_injective : Function.Injective (Law.mass (T := T)) := Subtype.val_injective
+
+theorem mean_dist {T : Type} [Fintype T] (p : Law T) {f g : T → ℝ} {M : ℝ}
+    (h : ∀ t, |f t - g t| ≤ M) : |p.mean f - p.mean g| ≤ M :=
+  p.abs_expect_sub_le_of_forall f g h
+
+theorem law_one {T : Type} [Fintype T] {p : Law T} {d : T} (h : p.mass d = 1) :
+    p = pointMass d := by
+  apply mass_injective
+  funext z
+  by_cases e : z = d
+  · subst z
+    simp [pointMass,Law.mass_mk, h]
+  have hz : p.mass z = 0 :=
+    le_antisymm (le_of_not_gt fun hp => e (p.mass_one_unique h hp)) (p.pos _)
+  simp [pointMass,Law.mass_mk, e, hz]
+
+theorem mean_abs_le {T : Type} [Fintype T] (p : Law T) {g h : T → ℝ}
+    (cmp : ∀ t, |g t| ≤ h t) : |p.mean g| ≤ p.mean h := by
+  exact (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun t _ => by
+    rw [abs_mul,abs_of_nonneg (p.pos t)]
+    exact mul_le_mul_of_nonneg_left (cmp t) (p.pos t))
+
+theorem tilt_marginal {T : Type} [Fintype T]
+    (x y : Law T) (α : T → ℝ) {L V : ℝ} (hl : 0 < L)
+    (low : ∀ t, L ≤ α t) (var : x.mean (fun t => |α t - 1|) ≤ V)
+    (eq : ∀ t, y.mass t * x.mean α = x.mass t * α t)
+    (f : T → ℝ) (B : ℝ) (hb : 0 ≤ B) (hf : ∀ t, |f t| ≤ B) :
+    |y.mean f - x.mean f| ≤ 2 * B * V / L := by
+  have pos : L ≤ x.mean α := (x.const L).symm.le.trans (x.mono low)
+  have change : (y.mean f - x.mean f) * x.mean α =
+      x.mean (fun t => (α t - 1) * (f t - x.mean f)) := by
+    have id : y.mean f * x.mean α = x.mean (fun t => α t * f t) := by
+      rw [Law.mean,sum_mul]
+      exact sum_congr rfl fun t _ => by rw [mul_right_comm,eq,mul_assoc]
+    have point (t : T) : (α t - 1) * (f t - x.mean f) =
+        α t * f t - x.mean f * α t - f t + x.mean f := by ring
+    simp only [point,Law.add,Law.sub,Law.const,Law.smul]
+    rw [sub_mul,id]
+    ring
+  have bound (t : T) :
+      |(α t - 1) * (f t - x.mean f)| ≤ 2 * B * |α t - 1| := by
+    rw [abs_mul,mul_comm]
+    exact mul_le_mul_of_nonneg_right ((abs_sub _ _).trans
+      (by linarith only [hf t,x.bound hf])) (abs_nonneg _)
+  have h := mean_abs_le x bound
+  rw [← change,abs_mul,abs_of_pos (hl.trans_le pos),Law.smul] at h
+  exact (le_div_iff₀ hl).mpr ((mul_le_mul_of_nonneg_left pos (abs_nonneg _)).trans
+    (h.trans (mul_le_mul_of_nonneg_left var (by positivity))))
+
+variable {P : Type} [TopologicalSpace P]
+theorem cont_mean {Z : Type} [Fintype Z] {p : P → Law Z} {f : P → Z → ℝ}
+    (hp : Continuous p) (hf : ∀ t, Continuous fun v => f v t) :
+    Continuous (fun v => (p v).mean (f v)) :=
+  continuous_finsetSum _ fun t _ => ((continuous_mass t).comp hp).mul (hf t)
+
+variable {S : Type} [Fintype S] {I : Type}
+
+theorem continuous_pair_mean (f : P → S → ℝ) (h : ∀ s, Continuous (fun x => f x s)) :
+    Continuous (fun p : P × Law S => p.2.mean (f p.1)) :=
+  cont_mean continuous_snd (fun t ↦ (h t).comp continuous_fst)
+
+theorem mean_linear (p : Law S) (L : Finset I) (μ : I → ℝ) (d : I → S → ℝ) :
+    p.mean (fun t => ∑ i ∈ L, μ i * d i t) = ∑ i ∈ L, μ i * p.mean (d i) := by
+  simp only [Law.mean,mul_sum]
+  rw [sum_comm]
+  exact sum_congr rfl fun i _ => sum_congr rfl fun t _ => mul_left_comm _ _ _
+
+variable [Fintype I]
+
+theorem tilt_mean {T : Type} [Fintype T] (p : Law T) (u : I → ℝ) (f : T → I → ℝ) :
+    tilt u (fun i => p.mean (fun t => f t i)) = p.mean (fun t => tilt u (f t)) := by
+  simp only [tilt, ← Law.smul, Law.sum]
+
+theorem independent_product [DecidableEq I] {A : I → Type} [∀ i, Fintype (A i)]
+    (x : ∀ i, Law (A i)) (f : ∀ i, A i → ℝ) :
+    Law.mean (FinDist.productD x) (fun a => ∏ i, f i (a i)) = ∏ i, (x i).mean (f i) := by
+  change (∑ a : ∀ i, A i, (∏ i, (x i).mass (a i)) * ∏ i, f i (a i)) = _
+  simp only [← prod_mul_distrib]
+  exact (Fintype.prod_sum (fun i a => (x i).mass a * f i a)).symm
+
+section
+open Filter Topology
+
+/-- Add weight `1 / (n + 1)` at the specified point. -/
+def blend (p : Law T) (a : T) (n : ℕ) : Law T where
+  val t := ((n : ℝ) / (n + 1)) * p.mass t + (1 / (n+1 : ℝ)) * (pointMass a).mass t
+  property := ⟨fun t => add_nonneg (mul_nonneg (by positivity) (p.pos t))
+    (mul_nonneg (by positivity) ((pointMass a).pos t)), by
+    rw [sum_add_distrib, ← mul_sum, ← mul_sum, p.total, Law.total]
+    field_simp⟩
+
+theorem blend_pos (p : Law T) (a : T) (n : ℕ) : 0 < (blend p a n).mass a := by
+  simp only [blend,pointMass,Law.mass_mk, ↓reduceIte,mul_one]
+  exact add_pos_of_nonneg_of_pos (mul_nonneg (by positivity) (p.pos a)) (by positivity)
+
+theorem blend_support (p : Law T) (a z : T) (n : ℕ) (h : 0 < (blend p a n).mass z) :
+    0 < p.mass z ∨ z = a := by
+  by_contra! h'
+  have eq := le_antisymm h'.1 (p.pos _)
+  simp [blend,pointMass,Law.mass_mk,h'.2,eq] at h
+
+theorem blend_limit (p : Law T) (a : T) : Tendsto (blend p a) atTop (𝓝 p) := by
+  have ind : IsInducing (Law.mass (T := T)) := ⟨rfl⟩
+  apply ind.tendsto_nhds_iff.mpr
+  refine tendsto_pi_nhds.mpr fun t => ?_
+  have h : Tendsto (fun n : ℕ => 1 / ((n : ℝ) + 1)) atTop (𝓝 0) :=
+    tendsto_one_div_add_atTop_nhds_zero_nat
+  have hn : Tendsto (fun n : ℕ => (n : ℝ)/(n + 1)) atTop (𝓝 1) := by
+    have hu := (tendsto_const_nhds (x := (1 : ℝ))).sub h
+    rw [sub_zero] at hu
+    exact hu.congr' (Eventually.of_forall fun n => by dsimp; field_simp; ring)
+  simpa only [one_mul,zero_mul,add_zero,Function.comp_apply,blend,Law.mass] using
+    (hn.mul_const (p.mass t)).add (h.mul_const ((pointMass a).mass t))
+
+end
+
+section
+variable {D : Type} [Fintype D]
+
+/-- Embed the distribution by adding unused labels of zero mass. -/
+def extendLabels (p : Law (S × D)) : Law (S × (D ⊕ S)) where
+  val q := match q.2 with
+    | .inl d => p.mass (q.1,d)
+    | .inr _ => 0
+  property := ⟨by
+    rintro ⟨s,d|t⟩
+    · exact p.pos (s,d)
+    exact le_rfl, by
+    rw [Fintype.sum_prod_type, ← p.total, Fintype.sum_prod_type]
+    simp [Fintype.sum_sum_type]⟩
+
+theorem extendLabels_mean (p : Law (S × D)) (f : S × (D ⊕ S) → ℝ) :
+    (extendLabels p).mean f = p.mean (fun q => f (q.1,.inl q.2)) := by
+  simp only [Law.mean, Law.mass, extendLabels, Fintype.sum_prod_type, Fintype.sum_sum_type,
+    zero_mul, sum_const_zero, add_zero]
+
+end
+
+end MathEconLib.Probability
