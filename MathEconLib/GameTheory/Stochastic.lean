@@ -6,7 +6,7 @@ Authors: MathEconLib contributors
 module
 
 public import MathEconLib.GameTheory.Stochastic.Existence
-public import MathEconLib.GameTheory.Stochastic.MaximumPrinciple
+public import MathEconLib.GameTheory.Stochastic.Exposed
 
 /-!
 # Uniform equilibrium in finite stochastic games
@@ -19,8 +19,10 @@ Everyone observes the joint action and successor state. Rewards are arbitrary re
 * `Game.IsUniformEquilibriumPayoff` spells out the order of the quantifiers. Given an
   accuracy, one profile works for all sufficiently long averages and all sufficiently
   patient geometric discounts. The deviation may replace a player's entire strategy.
-* `Game.Landscape.hardest_states` isolates the equality case that prevents a direct
+* `Game.Data.hardest_states` isolates the equality case that prevents a direct
   backward induction.
+* `Game.exists_statewise_of_closed` solves one state of every nonempty closed set.
+* `Game.uniform_of_closed_subsets` gives a shorter proof under a transition condition.
 
 This adapts the Lean proof of Theorem 1.1 in Yannik Ole Schiffner (2026),
 [*Uniform equilibrium in finite stochastic games*][1]. It allows any uniform bound

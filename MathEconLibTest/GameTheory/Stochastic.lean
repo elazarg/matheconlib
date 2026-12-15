@@ -56,6 +56,35 @@ example (t : ℕ) : machine.stream false (always false) () t = 0 := by
 example (t : ℕ) : machine.stream false (always true) () (t + 1) = 1 := by
   simp [Game.stream, reward]
 
+-- With a promise of 2 for waiting, the continuation game strictly prefers
+-- waiting to starting. Repeating that best action still pays zero.
+example (x : Discounted.Mix Actions false) :
+    let u := fun s : Bool => fun _ : Unit => if s then (1 : ℝ) else 2
+    machine.ordinary false u x () true < machine.ordinary false u x () false := by
+  intro u
+  have score (d : Bool) : machine.ordinary false u x () d = u d () := by
+    unfold Game.ordinary
+    refine (Law.congr_support _ (g := fun _ => u d ()) ?_).trans (Law.const _ _)
+    intro a ha
+    change Law.mean (FinDist.pure (false || a ())) _ = _
+    rw [Law.mean_eq_expect, FinDist.expect_pure, (Game.supported_play ha).1]
+    rfl
+  rw [score, score]
+  norm_num [u]
+
+-- Actions may change every transition probability, as long as the set of
+-- possible successors is fixed. This uses only the two maximum arguments.
+example {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
+    {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] (G : Game A)
+    (same : ∀ s a b t, 0 < (G.move s a).mass t → 0 < (G.move s b).mass t) :
+    ∃ v, G.IsUniformEquilibriumPayoff v := by
+  obtain ⟨v, _, hv⟩ := G.uniform_of_closed_subsets (by
+    intro C ne inside
+    refine ⟨C, Finset.Subset.refl _, ne, fun s hs a t ht => ?_⟩
+    obtain ⟨b, hb⟩ := inside s hs
+    exact hb t (same s a b t ht))
+  exact ⟨v, hv⟩
+
 example : ∃ v, machine.IsUniformEquilibriumPayoff v := machine.exists_uniformEquilibriumPayoff
 
 -- Spell out both deviation guarantees independently of the library's predicates.
@@ -75,7 +104,8 @@ public theorem uniform_guarantees {I S : Type} [Fintype I] [DecidableEq I] [Fint
   exact ⟨σ, N, q, hn, hq, hq', fun s ↦ ⟨fun n h ↦ ha n h s, fun r h k ↦ hd r h k s⟩⟩
 
 #print axioms Game.uniform_equilibrium
-#print axioms Game.Landscape.hardest_states
+#print axioms Game.Data.hardest_states
+#print axioms Game.uniform_of_closed_subsets
 
 end
 end MathEconLibTest.Stochastic

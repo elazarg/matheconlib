@@ -47,6 +47,23 @@ theorem sq_eq_zero {u : I → ℝ} (h : sq u ≤ 0) : u = 0 := by
     (single_le_sum (f := fun j => u j ^ 2) (fun _ _ => sq_nonneg _) (mem_univ i)).trans h
   exact sq_eq_zero_iff.mp (le_antisymm hi (sq_nonneg _))
 
+/-- A finite nonempty menu of bounded vectors admits strictly positive weights
+selecting a unique vector. Translate to the open positive orthant and use the
+radius vector at a farthest point as the normal of a supporting hyperplane. -/
+theorem exists_positive_exposure {S : Type*} {H : Finset S} (hne : H.Nonempty)
+    {m : S → I → ℝ} {R : ℝ} (bound : ∀ s ∈ H, ∀ i, |m s i| ≤ R) :
+    ∃ s ∈ H, ∃ l : I → ℝ, (∀ i, 0 < l i) ∧
+      ∀ t ∈ H, m t ≠ m s → tilt l (m t - m s) < 0 := by
+  let f (t : S) (i : I) := m t i + R + 1
+  obtain ⟨s, hs, far⟩ := H.exists_max_image (fun t => sq (f t)) hne
+  refine ⟨s, hs, f s, fun i => by unfold f; linarith [(abs_le.mp (bound s hs i)).1],
+    fun t ht neq => ?_⟩
+  have step := sq_step (f s) (f t)
+  rw [show (fun i => f t i - f s i) = m t - m s by
+    funext i; simp [f]] at step
+  by_contra! h
+  exact neq (sub_eq_zero.mp (sq_eq_zero (by linarith only [step, far t ht, h])))
+
 theorem quad_lower {c : ℝ} (hc : 0 < c) {p : I → ℝ} (hp : ∀ i, |p i| ≤ c) (u : I → ℝ) :
     -(Fintype.card I : ℝ) * c ≤ quad c p u := by
   simp only [quad, sq, tilt, mul_sum, ← sum_add_distrib]

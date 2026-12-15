@@ -124,3 +124,53 @@ theorem graph_mean (f : S × D → ℝ) :
 end Law
 end Probability
 end MathEconLib
+
+namespace MathEconLib.Probability
+
+open Finset
+
+/-- Pick a vector from each of finitely many compact sets. There is a nonempty
+subfamily with a common choice on the coordinates in J. A mixture of the choices landing in
+any set of the subfamily can only use members of the subfamily.
+
+At each coordinate minimize within each set, then retain the largest of these
+minima. An average attaining the bound uses only maximizers. No convexity of
+the sets is required. -/
+theorem exists_common_choice {S I : Type} [Fintype S]
+    {K : S → Set (I → ℝ)} (compact : ∀ s, IsCompact (K s)) (ne : ∀ s, (K s).Nonempty)
+    {C : Finset S} (hc : C.Nonempty) (J : Finset I) :
+    ∃ u : S → I → ℝ, (∀ s, u s ∈ K s) ∧ ∃ B ⊆ C, B.Nonempty ∧
+      (∀ s ∈ B, ∀ t ∈ B, ∀ i ∈ J, u s i = u t i) ∧
+      ∀ s ∈ B, ∀ p : Law S, (∀ t, 0 < p.mass t → t ∈ C) →
+        (fun i => p.mean fun t => u t i) ∈ K s → ∀ t, 0 < p.mass t → t ∈ B := by
+  classical
+  induction J using Finset.induction_on generalizing K C with
+  | empty =>
+    choose u hu using ne
+    exact ⟨u, hu, C, Subset.refl _, hc, by simp, fun _ _ _ hp _ => hp⟩
+  | @insert i J _ ih =>
+    choose z hz using fun s => (compact s).exists_isMinOn (ne s) (continuous_apply i).continuousOn
+    obtain ⟨r, hr, top⟩ := C.exists_max_image (fun t => z t i) hc
+    let F := C.filter fun s => z s i = z r i
+    let L (s : S) := K s ∩ {y | y i = z s i}
+    have cp (s) : IsCompact (L s) :=
+      (compact s).inter_right (isClosed_eq (continuous_apply i) continuous_const)
+    obtain ⟨u, hu, B, sub, hb, eq, mix⟩ := ih cp (fun s => ⟨z s,(hz s).1,rfl⟩)
+      (show F.Nonempty from ⟨r,mem_filter.mpr ⟨hr,rfl⟩⟩)
+    have bound (s) (hs : s ∈ F) : u s i = z r i :=
+      (show u s i = z s i from (hu s).2).trans (mem_filter.mp hs).2
+    refine ⟨u, fun s => (hu s).1, B, sub.trans (filter_subset _ _), hb, ?_, ?_⟩
+    · intro s hs t ht j hj
+      rcases mem_insert.mp hj with rfl | hj
+      · exact (bound s (sub hs)).trans (bound t (sub ht)).symm
+      exact eq s hs t ht j hj
+    intro s hs p hp avg
+    have on (t) (ht : 0 < p.mass t) : u t i ≤ z r i :=
+      (show u t i = z t i from (hu t).2).le.trans (top t (hp t ht))
+    have mx := (mem_filter.mp (sub hs)).2
+    have lo : z r i ≤ p.mean (fun t => u t i) := mx.ge.trans ((hz s).2 avg)
+    refine mix s hs p (fun t ht => mem_filter.mpr ⟨hp t ht, ?_⟩) ⟨avg,?_⟩
+    · exact (show u t i = z t i from (hu t).2).symm.trans (p.at_ceiling lo on t ht)
+    exact (le_antisymm ((p.mono_support on).trans_eq (p.const _)) lo).trans mx.symm
+
+end MathEconLib.Probability

@@ -143,6 +143,7 @@ public import MathEconLib.GameTheory.Stochastic.Existence
 public import MathEconLib.GameTheory.Stochastic.ExitKernel
 public import MathEconLib.GameTheory.Stochastic.ExitLabels
 public import MathEconLib.GameTheory.Stochastic.ExitTaylor
+public import MathEconLib.GameTheory.Stochastic.Exposed
 public import MathEconLib.GameTheory.Stochastic.Guardian.Ascent
 public import MathEconLib.GameTheory.Stochastic.Guardian.Basic
 public import MathEconLib.GameTheory.Stochastic.Guardian.Common

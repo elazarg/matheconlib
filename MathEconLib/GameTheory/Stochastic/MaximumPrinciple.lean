@@ -5,85 +5,109 @@ Authors: MathEconLib contributors
 -/
 module
 
-public import MathEconLib.ForMathlib.Analysis.Morse.Components
 public import MathEconLib.GameTheory.Stochastic.Potential
 public import MathEconLib.GameTheory.Stochastic.Index.Basic
+public import MathEconLib.Probability.FinDist.Mixture
 
 /-!
-# The hardest state under the easiest promises
+# The hardest states under the easiest promises
 
-This consequence of Schiffner's potential inequality isolates the obstruction to ordinary
-backward induction. Minimize each unsolved state's potential separately. All states tied for
-the largest such minimum share one promise. Every one-stage equilibrium preserves it.
-The full existence proof tracks components of the sublevel sets to
-control *which* minimizers can be reached as the level falls.
+Minimize the original cost at zero slack. At a maximizer of the minimum,
+the cost inequality forces every one-stage equilibrium to stay among maximizers.
+Break ties one payoff coordinate at a time. The same argument forces every
+successor to have the same promise. This step needs no regularity of the
+minimizers beyond compactness.
 -/
 
 @[expose] public section
 
 namespace MathEconLib.GameTheory.Stochastic.Game
+open Finset Discounted Index Occupation MathEconLib.Probability
 
-open Finset Discounted Index Occupation Morse
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
+variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S] [Nonempty I]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {D : G.Data} {η c : ℝ} {V : S → (I → ℝ) → ℝ}
+variable {G : Game A}
 
-/-- The maximizers of the minimum difficulty form a nonempty closed set of states.
-All of them have the same minimizing promise, which every one-stage equilibrium honors
-if the promise is fulfilled tomorrow. This last condition is the circularity. -/
-theorem Landscape.hardest_states (L : G.Landscape D η c V)
-    (unresolved : ∃ s, ¬ G.Statewise s) :
-    ∃ u, D.Inputs η u ∧
-      (∀ t, ¬ G.Statewise t → IsMinOn (V t) (D.box η t) (u t)) ∧
-      ∃ (a : ℝ) (C : Finset S) (w : I → ℝ), C.Nonempty ∧
-        (∀ t, ¬ G.Statewise t → V t (u t) ≤ a) ∧
-        (∀ t, t ∈ C ↔ ¬ G.Statewise t ∧ V t (u t) = a) ∧
-        ∀ s ∈ C, u s = w ∧ (eqSet (G.ordinary s u)).Nonempty ∧
-          ∀ x ∈ eqSet (G.ordinary s u), G.Stays C x ∧ G.output u x = w := by
+/-- Some of the states with the highest minimum cost have a common minimizing
+promise. Every one-stage equilibrium stays among them and reproduces that promise. -/
+theorem Data.hardest_states (D : G.Data) (unresolved : ∃ s, ¬ G.Statewise s) :
+    ∃ u, D.Inputs 0 u ∧
+      (∀ t, ¬ G.Statewise t → IsMinOn (G.cost 0 t) (D.box 0 t) (u t)) ∧
+      ∃ (a : ℝ) (B : Finset S) (w : I → ℝ), B.Nonempty ∧
+        (∀ t, ¬ G.Statewise t → G.cost 0 t (u t) ≤ a) ∧
+        ∀ s ∈ B, ¬ G.Statewise s ∧ G.cost 0 s (u s) = a ∧ u s = w ∧
+          (eqSet (G.ordinary s u)).Nonempty ∧
+          ∀ x ∈ eqSet (G.ordinary s u), G.Stays B x ∧ G.output u x = w := by
   classical
-  have hV := L.potential
-  have hη := L.small.1.le
-  have choose (t) : ∃ y, (G.Statewise t → y = D.v t) ∧
-      (¬ G.Statewise t → y ∈ D.box η t ∧ IsMinOn (V t) (D.box η t) y) := by
-    by_cases h : G.Statewise t
-    · exact ⟨D.v t, fun _ ↦ rfl, fun hn ↦ (hn h).elim⟩
-    have mem : D.m t ∈ D.box η t :=
-      fun i ↦ ⟨sub_le_self _ hη, by linarith [(abs_le.mp (D.bound t i)).2]⟩
-    obtain ⟨y, hy⟩ := (D.box_compact η t).exists_isMinOn ⟨_, mem⟩
-      (hV.smooth t).continuous.continuousOn
-    exact ⟨y, fun ht ↦ (h ht).elim, fun _ ↦ hy⟩
-  choose u hu hmin using choose
-  have input : D.Inputs η u := fun t ↦ ⟨hu t, fun h ↦ (hmin t h).1⟩
-  let C := univ.filter fun s ↦ ¬ G.Statewise s
+  have box (t) : (D.box 0 t).Nonempty :=
+    ⟨D.m t, fun i => ⟨by simp, by linarith [(abs_le.mp (D.bound t i)).2]⟩⟩
+  choose z hz using fun t =>
+    (D.box_compact 0 t).exists_isMinOn (box t) (G.cost_lipschitz 0 t).continuous.continuousOn
+  let F t := G.live (G.cost 0) t (z t)
   obtain ⟨t, ht⟩ := unresolved
-  obtain ⟨s, hs, maxV⟩ := exists_max_image C (fun t ↦ V t (u t))
-    ⟨t, mem_filter.mpr ⟨mem_univ _, ht⟩⟩
-  have live := (mem_filter.mp hs).2
-  have bound := fun t h ↦ maxV t (mem_filter.mpr ⟨mem_univ _, h⟩)
-  let B := C.filter fun t ↦ V t (u t) = V s (u s)
-  have mem (t : S) : t ∈ B ↔ ¬ G.Statewise t ∧ V t (u t) = V s (u s) := by
-    simp [B, C]
-  have critical (t) (ht : ¬ G.Statewise t) :
-      u t ∈ points (V t) (D.lo η t) (G.high t) (free (D.lo η t) (G.high t) (u t))
-        (top (G.high t) (u t)) := by
-    obtain ⟨box, min⟩ := hmin t ht
-    rw [Data.box_eq] at box min
-    exact local_extremum_critical ((hV.smooth t).differentiable (by simp)) box
-      (.inl min.isLocalMinOn)
-  have common (t) (ht : t ∈ B) : u t = u s :=
-    L.generic.unique t s _ _ _ _ _ _ (critical t ((mem t).mp ht).1) (critical s live)
-      ((mem t).mp ht).2
-  refine ⟨u, input, fun t h ↦ (hmin t h).2, _, B, u s,
-    ⟨s, (mem s).mpr ⟨live, rfl⟩⟩, bound, mem, fun t ht ↦ ?_⟩
-  have cont : Continuous (G.ordinary t u) :=
-    (G.continuous_ordinary t).comp (continuous_const.prodMk continuous_id)
-  refine ⟨common t ht, eqSet_nonempty cont, fun x hx ↦ ?_⟩
-  obtain ⟨open_t, level⟩ := (mem t).mp ht
-  have lo := level.ge.trans ((hmin t open_t).2 (input.output hη hx))
-  have eq := (hV.closed hη L.small.2.le input hx (hV.pos s live _) bound).2 lo
-  have stay : G.Stays B x := fun r hr ↦ (mem r).mpr ⟨(eq r hr).1, (eq r hr).2.1⟩
-  obtain ⟨r, hr⟩ := (transition G x).some_mass
-  exact ⟨stay, (eq r hr).2.2.symm.trans (common r (stay r hr))⟩
+  obtain ⟨s, _, maxF⟩ := univ.exists_max_image F ⟨t,mem_univ _⟩
+  obtain ⟨δ,p,_,gap⟩ := G.cost_gap
+  have pos : 0 < F s := by
+    apply lt_of_lt_of_le _ (maxF t (mem_univ _))
+    simpa [F, live, ht] using (pow_pos p 2).trans_le (gap t ht 0 p.le (z t))
+  let C := univ.filter fun t => F t = F s
+  have level (t) (h : t ∈ C) : ¬ G.Statewise t ∧ G.cost 0 t (z t) = F s := by
+    have eq := (mem_filter.mp h).2
+    by_cases hs : G.Statewise t
+    · rw [show F t = 0 by simp [F,live,hs]] at eq
+      exact (pos.ne eq).elim
+    exact ⟨hs,by simpa [F,live,hs] using eq⟩
+  let K t := if G.Statewise t then {D.v t} else D.box 0 t ∩ {y | G.cost 0 t y = G.cost 0 t (z t)}
+  have compact (t) : IsCompact (K t) := by
+    unfold K
+    split
+    · exact isCompact_singleton
+    exact (D.box_compact _ _).inter_right
+      (isClosed_eq (G.cost_lipschitz _ _).continuous continuous_const)
+  have ne (t) : (K t).Nonempty := by
+    unfold K
+    split
+    · exact Set.singleton_nonempty _
+    exact ⟨z t,(hz t).1,rfl⟩
+  obtain ⟨u,hu,B,sub,⟨r,hr⟩,same,stay⟩ := exists_common_choice compact ne
+    (show C.Nonempty from ⟨s, mem_filter.mpr ⟨mem_univ _,rfl⟩⟩) univ
+  have good (t) (h : ¬ G.Statewise t) : u t ∈ D.box 0 t ∧ G.cost 0 t (u t) = G.cost 0 t (z t) :=
+    by simpa only [K,h,↓reduceIte,Set.mem_inter_iff,Set.mem_ofPred_eq] using hu t
+  have input : D.Inputs 0 u :=
+    fun t => ⟨fun h => by simpa [K,h] using hu t, fun h => (good t h).1⟩
+  have common (t) (h : t ∈ B) : u t = u r := funext fun i => same t h r hr i (mem_univ i)
+  have minCost (t) (h : ¬ G.Statewise t) : IsMinOn (G.cost 0 t) (D.box 0 t) (u t) :=
+    fun _ hy => (good t h).2.le.trans ((hz t).2 hy)
+  have boundCost (t) (h : ¬ G.Statewise t) : G.cost 0 t (u t) ≤ F s := by
+    rw [(good t h).2, ← show F t = G.cost 0 t (z t) by simp [F, live, h]]
+    exact maxF t (mem_univ _)
+  refine ⟨u, input, minCost, F s, B, u r, ⟨r,hr⟩, boundCost, ?_⟩
+  intro v hv
+  obtain ⟨open_v, val⟩ := level v (sub hv)
+  have cont : Continuous (G.ordinary v u) :=
+    (G.continuous_ordinary v).comp (continuous_const.prodMk continuous_id)
+  refine ⟨open_v,(good v open_v).2.trans val, common v hv,eqSet_nonempty cont,fun x hx => ?_⟩
+  have step : G.cost 0 v (G.output u x) ≤ (transition G x).mean F := by
+    have eq (t) : G.live (G.cost 0) t (u t) = F t := by
+      by_cases h : G.Statewise t
+      · simp [live,F,h]
+      simp [live,F,h,(good t h).2]
+    rw [transition_mean]
+    simpa only [forecast,add_zero,eq] using
+      (input.feasible le_rfl zero_le_one hx).shifted_cost D.caps le_rfl zero_le_one
+        (z := 0) (by simp)
+  have mem := input.output le_rfl hx
+  have lo := val.ge.trans ((hz v).2 mem)
+  have bound (t) (_ : 0 < (transition G x).mass t) := maxF t (mem_univ _)
+  have top := (transition G x).at_ceiling (lo.trans step) bound
+  have y : G.output u x ∈ K v := by
+    rw [show K v = _ from ite_eq_right open_v]
+    exact ⟨mem, le_antisymm (step.trans (((transition G x).mono_support bound).trans_eq
+      ((transition G x).const _)) |>.trans_eq val.symm) ((hz v).2 mem)⟩
+  have closed : G.Stays B x :=
+    stay v hv _ (fun t h => mem_filter.mpr ⟨mem_univ _,top t h⟩) y
+  refine ⟨closed,funext fun i => ?_⟩
+  exact ((transition G x).congr_support (f := fun t => u t i) (g := fun _ => u r i)
+    (fun t h => congrFun (common t (closed t h)) i)).trans ((transition G x).const _)
 
 end MathEconLib.GameTheory.Stochastic.Game
