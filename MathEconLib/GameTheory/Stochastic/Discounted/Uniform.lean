@@ -24,8 +24,8 @@ namespace MathEconLib.GameTheory.Stochastic.Discounted
 /-! Weighted exits §1, uniform punishment and response. The same proof
 works for either sign of the player's rewards. The running balance depends
 only on the public sequence of states and joint actions. The proof uses
-finite-horizon induction, with a potential that also pays for every
-correction at the lower barrier. -/
+finite-horizon induction. Below zero the potential is linear in the
+balance and cancels the debt exactly at the end of the horizon. -/
 section
 open Filter Finset Schedule
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
@@ -82,10 +82,7 @@ def incr (z u : ℝ) (s : S) (a : Joint A s) :=
   z * G.reward s a i - z * C.w u s + ε
 
 /-- Balance after the current stage. -/
-def next (z u : ℝ) (s : S) (a : Joint A s) := advance C.L u (C.incr z u s a)
-
-/-- Refund due to the lower barrier on the balance. -/
-def back (z u : ℝ) (s : S) (a : Joint A s) := refund C.L u (C.incr z u s a)
+def next (z u : ℝ) (s : S) (a : Joint A s) := u + C.incr z u s a / C.L
 
 theorem signed_bound (hz : |z| = 1) (u : ℝ) (s : S) :
     |z * C.w u s| ≤ G.B := by
@@ -112,93 +109,86 @@ theorem incr_bound (hz : |z| = 1) (u : ℝ) (s : S) (a : Joint A s) :
 
 /-- When the running balance changes, the combined error in the value
 and in the primitive of the discount is covered by the tolerance bonus. -/
-theorem pointwise (hz : |z| = 1) (hu : 0 ≤ u) (s : S) (a : Joint A s) (t : S) :
+theorem pointwise (hz : |z| = 1) (u : ℝ) (s : S) (a : Joint A s) (t : S) :
     z * (C.D.γ ⌊u⌋₊ * G.reward s a i + C.w u t) -
-      z * ((1 + C.D.γ ⌊u⌋₊) * C.w u s) + C.P z u s +
-        C.D.γ 0 * C.back z u s a ≤ C.P z (C.next z u s a) t := by
+      z * ((1 + C.D.γ ⌊u⌋₊) * C.w u s) + C.P z u s ≤ C.P z (C.next z u s a) t := by
   let v := C.next z u s a
-  have hv : 0 ≤ v := advance_nonneg _ _ _
   have hx := C.incr_bound hz u s a
-  have hc : |v - u| ≤ 1 := advance_close C.Lpos hu hx
+  have hc : |v - u| ≤ 1 := by
+    unfold v next
+    rwa [add_sub_cancel_left, abs_div, abs_of_pos C.Lpos, div_le_iff₀ C.Lpos, one_mul]
   have slow : |z * C.w v t - z * C.w u t| ≤ 2 * C.ρ * C.D.γ ⌊u⌋₊ := by
     rw [← mul_sub, abs_mul, hz, one_mul]
-    exact C.D.close (f := fun k => value G i (C.D.γ k) t) (fun k => C.slow k t) hu hv hc
-  have hF := mul_le_mul_of_nonneg_left (C.D.F_step hu hv hc) C.Lpos.le
+    exact C.D.close (f := fun k => value G i (C.D.γ k) t) (fun k => C.slow k t) hc
+  have hF := mul_le_mul_of_nonneg_left (C.D.F_step hc) C.Lpos.le
   have tiny := mul_le_mul_of_nonneg_right C.tiny (C.D.pos ⌊u⌋₊).le
-  have split : C.D.γ ⌊u⌋₊ * (C.L * (v - u)) =
-      C.D.γ ⌊u⌋₊ * (z * G.reward s a i - z * C.w u s + ε) + C.D.γ 0 * C.back z u s a :=
-    C.D.split_step C.Lpos hu hx
+  have step : C.L * (v - u) = z * G.reward s a i - z * C.w u s + ε := by
+    unfold v next incr
+    rw [add_sub_cancel_left, mul_div_cancel₀ _ C.Lpos.ne']
   change _ ≤ C.P z v t
   unfold P
-  linarith only [hF, tiny, split, (abs_le.mp slow).1]
+  linarith only [hF, tiny, congrArg (C.D.γ ⌊u⌋₊ * ·) step, (abs_le.mp slow).1]
 
 /-- At the current balance, use the appropriate Bellman selector. -/
 def Good (z u : ℝ) (s : S) (p : Law (Joint A s)) : Prop :=
   z * ((1 + C.D.γ ⌊u⌋₊) * C.w u s) ≤
     z * p.mean (payoff G i (C.D.γ ⌊u⌋₊) (C.w u) s)
 
-theorem drift (hz : |z| = 1) (hu : 0 ≤ u) (s : S) (p : Law (Joint A s))
+theorem drift (hz : |z| = 1) (u : ℝ) (s : S) (p : Law (Joint A s))
     (h : C.Good z u s p) :
-    C.P z u s + C.D.γ 0 * p.mean (C.back z u s) ≤
+    C.P z u s ≤
       p.mean fun a => (G.move s a).mean (C.P z (C.next z u s a)) := by
   have local_step (a : Joint A s) :
       z * payoff G i (C.D.γ ⌊u⌋₊) (C.w u) s a -
-        z * ((1 + C.D.γ ⌊u⌋₊) * C.w u s) + C.P z u s +
-          C.D.γ 0 * C.back z u s a ≤ (G.move s a).mean (C.P z (C.next z u s a)) := by
-    have aux := (G.move s a).mono (C.pointwise hz hu s a)
+        z * ((1 + C.D.γ ⌊u⌋₊) * C.w u s) + C.P z u s ≤
+        (G.move s a).mean (C.P z (C.next z u s a)) := by
+    have aux := (G.move s a).mono (C.pointwise hz u s a)
     simpa only [Law.add, Law.sub, Law.smul, Law.const, payoff] using aux
   have aux := p.mono local_step
   simp only [Law.add, Law.sub, Law.smul, Law.const] at aux
   unfold Good at h
   linarith only [aux, h]
 
-/-- The factor 1 in the coefficient of P finances the refund, while
-the term proportional to n carries the expected average forward. -/
+/-- The constant term in the coefficient of P cancels any negative balance,
+while the term proportional to the horizon carries the expected average. -/
 def lower (z : ℝ) (n : ℕ) (u : ℝ) (s : S) :=
   (1 + C.D.γ 0 * n) * C.P z u s -
     C.D.γ 0 * (C.L * u + n * (2 * ε)) - (G.B + ε)
 
-theorem lower_zero (hz : |z| = 1) (hu : 0 ≤ u) (s : S) :
+theorem lower_zero (hz : |z| = 1) (u : ℝ) (s : S) :
     C.lower z 0 u s ≤ 0 := by
   simp only [lower, Nat.cast_zero, mul_zero, add_zero, one_mul, zero_mul]
-  linarith only [C.P_upper hz u s, mul_nonneg (C.D.pos 0).le (mul_nonneg C.Lpos.le hu)]
+  rcases le_total 0 u with hu | hu
+  · linarith only [C.P_upper hz u s, mul_nonneg (C.D.pos 0).le (mul_nonneg C.Lpos.le hu)]
+  rw [P, C.D.F_left hu]
+  linarith only [le_of_abs_le (C.signed_bound hz u s), C.epos]
 
-theorem lower_step (hz : |z| = 1) (hu : 0 ≤ u) (s : S) (p : Law (Joint A s))
+theorem lower_step (hz : |z| = 1) (u : ℝ) (s : S) (p : Law (Joint A s))
     (h : C.Good z u s p) (n : ℕ) :
     C.lower z (n + 1) u s ≤
       C.D.γ 0 * z * p.mean (fun a => G.reward s a i) +
         p.mean fun a => (G.move s a).mean (C.lower z n (C.next z u s a)) := by
-  have drift := C.drift hz hu s p h
-  have hback : 0 ≤ p.mean (C.back z u s) :=
-    p.nonneg (fun a => refund_nonneg C.Lpos _ _)
-  have mono : C.P z u s ≤ p.mean fun a => (G.move s a).mean (C.P z (C.next z u s a)) :=
-    (le_add_of_nonneg_right (mul_nonneg (C.D.pos 0).le hback)).trans drift
-  have hmono := mul_le_mul_of_nonneg_left mono
-    (mul_nonneg (C.D.pos 0).le (Nat.cast_nonneg n : (0 : ℝ) ≤ n))
-  have refund_eq : p.mean (C.back z u s) = C.L * (p.mean (C.next z u s) - u) -
-      (z * p.mean (fun a => G.reward s a i) - z * C.w u s + ε) := by
-    change p.mean (fun a => C.L * (C.next z u s a - u) -
-      (z * G.reward s a i - z * C.w u s + ε)) = _
-    simp only [Law.sub, Law.add, Law.smul, Law.const]
-  rw [refund_eq] at drift
-  have extra := mul_le_mul_of_nonneg_left (C.F_bound u) (C.D.pos 0).le
+  have step : C.L * p.mean (C.next z u s) =
+      C.L * u + (z * p.mean (fun a => G.reward s a i) - z * C.w u s + ε) := by
+    rw [← Law.smul]
+    simp only [next, incr, mul_add C.L u, mul_div_cancel₀ _ C.Lpos.ne', Law.add,
+      Law.sub, Law.smul, Law.const]
+  have hp := C.D.pos 0
+  have mono := mul_le_mul_of_nonneg_left (C.drift hz u s p h)
+    (show 0 ≤ 1 + C.D.γ 0 * n by positivity)
+  have extra := mul_le_mul_of_nonneg_left (C.F_bound u) hp.le
   change _ ≤ _ + p.mean (fun a => (G.move s a).mean fun t =>
     (1 + C.D.γ 0 * n) * C.P z (C.next z u s a) t -
       C.D.γ 0 * (C.L * C.next z u s a + n * (2 * ε)) - (G.B + ε))
   simp only [lower, Nat.cast_succ, Law.sub, Law.smul, Law.add, Law.const]
   have eq : C.P z u s = z * C.w u s + C.L * C.D.F u := rfl
-  rw [eq] at drift hmono ⊢
-  linarith only [drift, hmono, extra]
+  rw [eq] at mono ⊢
+  linarith only [mono, congrArg (C.D.γ 0 * ·) step, extra]
 
 /-- The history records the most recently completed stage first. -/
 def balance (z : ℝ) : History A → ℝ
   | [] => 0
   | ⟨s,a⟩ :: h => C.next z (balance z h) s a
-
-theorem balance_nonneg (z : ℝ) (h : History A) : 0 ≤ C.balance z h := by
-  cases h with
-  | nil => exact le_rfl
-  | cons a h => exact advance_nonneg _ _ _
 
 /-- The prescribed public plan satisfies the local bound at every history. -/
 def Follows (z : ℝ) (σ : Profile A) : Prop :=
@@ -213,9 +203,9 @@ theorem sum_bound (hz : |z| = 1) {σ : Profile A} (hσ : C.Follows z σ)
   induction n generalizing h s with
   | zero =>
     rw [sum_range_zero, mul_zero]
-    exact C.lower_zero hz (C.balance_nonneg z h) s
+    exact C.lower_zero hz (C.balance z h) s
   | succ n ih =>
-    refine (C.lower_step hz (C.balance_nonneg z h) s _ (hσ h s) n).trans ?_
+    refine (C.lower_step hz (C.balance z h) s _ (hσ h s) n).trans ?_
     rw [sum_range_succ', add_comm (∑ _k ∈ range n, _), mul_add, Game.stage]
     apply add_le_add le_rfl
     simp only [Game.stage, Law.sum, ← Law.smul]

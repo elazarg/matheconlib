@@ -60,18 +60,16 @@ private theorem no_motion {γ : ℝ} (hγ : 0 < γ) (v : S → ℝ)
       rw [sub_add_cancel_left, abs_neg, abs_mul]
       exact mul_le_mul_of_nonneg_left (hs b (mem_univ b)) (abs_nonneg t)
     linarith only [hl, hy d, (abs_le.mp hb).2]
-  rcases lt_or_gt_of_ne (abs_pos.mp hm) with hn | hp
-  · obtain ⟨t, ht, he'⟩ := he.exists_gt
-    rw [abs_of_pos ht] at he'
-    have hM : M = -v s := abs_of_neg hn
-    have heq : δ * t = γ * M * t / 2 := by unfold δ; ring
-    linarith only [he', heq, mul_pos hd ht, congrArg (· * t) hM, congrArg (· * (γ * t)) hM]
-  · obtain ⟨t, ht, he'⟩ := he.exists_lt
-    rw [abs_of_neg ht] at he'
-    have hM : M = v s := abs_of_pos hp
-    have heq : δ * t = γ * M * t / 2 := by unfold δ; ring
-    linarith only [he', heq, mul_neg_of_pos_of_neg hd ht, congrArg (· * t) hM,
-      congrArg (· * (γ * t)) hM]
+  -- Choose the sign of the perturbation so the largest motion points down.
+  have lim : Tendsto (fun t => -(t * v s)) (𝓝[>] (0 : ℝ)) (𝓝 0) := by
+    simpa using ((tendsto_id (x := 𝓝 (0 : ℝ))).mul_const (v s)).neg.mono_left
+      nhdsWithin_le_nhds
+  obtain ⟨t, ht, h⟩ := ((show ∀ᶠ t : ℝ in 𝓝[>] 0, 0 < t from self_mem_nhdsWithin).and
+    (lim.eventually he)).exists
+  rw [abs_neg, abs_mul, abs_of_pos ht, neg_mul, mul_assoc t, ← pow_two, ← sq_abs (v s)] at h
+  change 0 ≤ (1 + γ) * -(t * M ^ 2) + (δ + M) * (t * M) at h
+  unfold δ at h
+  linarith only [h, mul_pos (mul_pos (mul_pos hγ ht) hm) hm]
 
 private theorem rigidity {α : Type} {u : Ultrafilter α} (m : Motion u)
     {γ : α → ℝ} (hγ : ∀ k, 0 < γ k) (hm : m.D (point u γ) = 0) (r : S) :
