@@ -33,7 +33,7 @@ variable {g : Score A s} {M : ∀ i, Finset (A s i)} {x z : Mix A s}
 strictly toward the given mixed action. -/
 omit [Fintype I] [∀ s i, Nonempty (A s i)] in
 theorem pull_unique {δ : ℝ} (hd : 0 < δ) (hz : z ∈ rectangle M)
-    (hx : x ∈ rectangle M) (hg : x ∈ eqSet g)
+    (hx : x ∈ rectangle M) (hg : restricted g M x)
     (h : ∀ i d, d ∈ M i → g x i d = δ * ((z i).mass d - (x i).mass d)) : x = z := by
   funext i
   apply mass_injective
@@ -47,7 +47,7 @@ theorem pull_unique {δ : ℝ} (hd : 0 < δ) (hz : z ∈ rectangle M)
       refine Finset.sum_lt_sum (fun b _ => ?_) ⟨d,Finset.mem_univ _,hgt⟩
       rcases ((z i).pos b).eq_or_lt with he | hb
       · exact he.symm.le.trans ((x i).pos b)
-      have hh := (hg i d hp b).trans_lt hneg
+      have hh := (hg i d hp b (hz i b hb)).trans_lt hneg
       rw [h i b (hz i b hb)] at hh
       exact (sub_neg.mp (neg_of_mul_neg_right hh hd.le)).le
     rw [Law.total,Law.total] at lt
@@ -62,88 +62,17 @@ theorem pull_index (hg : Continuous g) {δ : ℝ} (hd : 0 < δ) (hz : z ∈ rect
     (h : ∀ x ∈ rectangle M, ∀ i d, d ∈ M i →
       g x i d = δ * ((z i).mass d - (x i).mass d))
     (hneg : ∀ i d, d ∉ M i → g z i d < 0) : ind g (eqSet g ∩ rectangle M) = 1 := by
-  classical
-  let P := Set.Icc (0 : ℝ) 1
-  let p₀ : P := ⟨0,le_rfl,zero_le_one⟩
-  let p₁ : P := ⟨1,zero_le_one,le_rfl⟩
-  let _ : PreconnectedSpace P := isPreconnected_iff_preconnectedSpace.mp isPreconnected_Icc
-  let k : Score A s := fun x i d =>
-    if d ∈ M i then δ * ((z i).mass d - (x i).mass d) else -δ-1
-  let F : P → Score A s := fun t x i d => (1-t.val) * g x i d + t.val * k x i d
-  have hc : Continuous (fun q : P × Mix A s => F q.1 q.2) := by
-    have cp : Continuous (fun q : P × Mix A s => q.1.val) :=
-      continuous_subtype_val.comp continuous_fst
-    refine continuous_pi fun i => continuous_pi fun d => Continuous.add
-      ((continuous_const.sub cp).mul ((continuous_apply d).comp
-        ((continuous_apply i).comp (hg.comp continuous_snd)))) (cp.mul ?_)
-    change Continuous (fun q : P × Mix A s => k q.2 i d)
-    by_cases hm : d ∈ M i <;> simp only [k,hm,↓reduceIte]
-    · exact continuous_const.mul (continuous_const.sub ((continuous_mass d).comp
-        ((continuous_apply i).comp continuous_snd)))
-    exact continuous_const
-  have hi (t : P) (x) (hx : x ∈ rectangle M) (i) (d) (hm : d ∈ M i) :
-      F t x i d = δ * ((z i).mass d - (x i).mass d) := by
-    simp only [F,h _ hx i d hm,k,hm,↓reduceIte]; ring
-  have hz0 (t : P) (i) (d) (hm : d ∈ M i) : F t z i d = 0 := by
-    simp [hi t z hz i d hm]
-  have ho (t : P) (i) (d) (hm : d ∉ M i) : F t z i d < 0 := by
-    simp only [F,k,hm,↓reduceIte]
-    rcases t.property.2.eq_or_lt with he | ht
-    · rw [he]; linarith
-    exact add_neg_of_neg_of_nonpos (mul_neg_of_pos_of_neg (sub_pos.mpr ht) (hneg i d hm))
-      (mul_nonpos_of_nonneg_of_nonpos t.property.1 (by linarith))
-  have sub (t) : {z} ⊆ eqSet (F t) := by
-    rintro x rfl i d hp b
-    rw [hz0 t i d (hz i d hp)]
-    by_cases hm : b ∈ M i
-    · exact (hz0 _ _ _ hm).le
-    exact (ho _ _ _ hm).le
-  have eq (t) : eqSet (F t) ∩ rectangle M = {z} := by
-    ext x
-    exact ⟨fun hx => pull_unique hd hz hx.2 hx.1 (hi _ _ hx.2),
-      fun hx => ⟨sub _ hx, (Set.mem_singleton_iff.mp hx).symm ▸ hz⟩⟩
-  have other : IsClosed {q : P × Mix A s | q.2 ∈ eqSet (F q.1) \ {z}} := by
-    have es : {q : P × Mix A s | q.2 ∈ eqSet (F q.1) \ {z}} =
-        {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} ∩
-          ⋃ i, ⋃ d ∉ M i, ⋂ b, {q : P × Mix A s | F q.1 q.2 i b ≤ F q.1 q.2 i d} := by
-      ext q
-      simp only [Set.mem_ofPred_eq,Set.mem_inter_iff,Set.mem_iUnion,Set.mem_iInter]
-      constructor
-      · rintro ⟨hx,hn⟩
-        have hno : ¬ ∀ i d, 0 < (q.2 i).mass d → d ∈ M i :=
-          fun hh => hn ((eq q.1) ▸ (show q.2 ∈ eqSet (F q.1) ∩ rectangle M from ⟨hx,hh⟩))
-        push Not at hno
-        obtain ⟨i,d,hp,hm⟩ := hno
-        exact ⟨hx,i,d,hm,hx i d hp⟩
-      rintro ⟨hx,i,d,hm,hh⟩
-      refine ⟨hx,fun he => ?_⟩
-      obtain ⟨b,hb⟩ := (z i).some_mass
-      have hh' := hh b
-      rw [Set.mem_singleton_iff.mp he,hz0 _ _ _ (hz i b hb)] at hh'
-      exact (ho _ _ _ hm).not_ge hh'
-    rw [es]
-    exact (equilibrium_graph hc).inter (isClosed_iUnion_of_finite fun i =>
-      isClosed_iUnion_of_finite fun d => isClosed_iUnion_of_finite fun _ =>
-        isClosed_iInter fun b => isClosed_le
-          ((continuous_apply b).comp ((continuous_apply i).comp hc))
-          ((continuous_apply d).comp ((continuous_apply i).comp hc)))
-  have he : eqSet (F p₁) = {z} := by
-    refine Set.Subset.antisymm ?_ (sub _)
-    intro x hx
-    rw [← eq p₁]
-    refine ⟨hx,fun i d hp => ?_⟩
+  have ne (i) : (M i).Nonempty := by
     obtain ⟨b,hb⟩ := (z i).some_mass
-    by_contra hn
-    have hh := hx i d hp b
-    simp [F,p₁,k,hn,hz _ _ hb] at hh
-    have lower := mul_le_mul_of_nonneg_left
-      (show (-1:ℝ) ≤ (z i).mass b - (x i).mass b by
-        linarith only [(z i).pos b, mass_le_one (x i) b]) hd.le
-    linarith
-  have hz' : F p₀ = g := by funext x i d; simp [F,p₀]
-  rw [← hz',eq,ind_constant (G := F) (B := fun _ => {z}) hc sub
-    (isClosed_singleton.preimage continuous_snd) other p₀ p₁,← he]
-  exact ind_all (hc.comp (continuous_const.prodMk continuous_id))
+    exact ⟨b,hz i b hb⟩
+  suffices Isolated g (eqSet g ∩ rectangle M) ∧ ind g (eqSet g ∩ rectangle M) = 1 from this.2
+  refine ind_rectangle hg ne fun x hx hr => ?_
+  obtain rfl := pull_unique hd hz hx hr (h x hx)
+  intro i d hi
+  obtain ⟨b,hb⟩ := ne i
+  have le := hi b hb
+  rw [h _ hx i b hb,sub_self,mul_zero] at le
+  exact by_contra fun hn => (hneg i d hn).not_ge le
 
 end MathEconLib.GameTheory.Stochastic.Index
 end
@@ -462,7 +391,8 @@ theorem classify (h : T.Sound D.m η α C) (loss : T.Loss G C s) (hs : s ∈ C)
     have hem : eqSet (f t) ∩ rectangle M = ∅ := by
       apply Set.eq_empty_iff_forall_notMem.mpr
       rintro x ⟨hx,hm⟩
-      obtain rfl := pull_unique (abs_pos.mpr ht.ne') hz.1 hm hx (hi t _ hm)
+      obtain rfl := pull_unique (abs_pos.mpr ht.ne') hz.1 hm
+        (fun i d hd b _ => hx i d hd b) (hi t _ hm)
       apply hn
       intro i d hd
       obtain ⟨b,hb⟩ := (x i).some_mass

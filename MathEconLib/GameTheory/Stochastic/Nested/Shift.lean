@@ -373,30 +373,28 @@ end
 At a critical endpoint only strictness on the open component survives. -/
 section
 namespace File
-variable {a₁ r l : ℝ} (R₀ : Regular D η c V a₁ b U W)
+variable {a₁ r : ℝ} (R₀ : Regular D η c V a₁ b U W)
 
 include R₀ in
 theorem travel_limit (ne : C.Nonempty) (live : ∀ t ∈ C, ¬ G.Statewise t)
-    (hl : l ∈ Set.Ico a₁ b) (hr : r ∈ Set.Ioc l b)
+    (hr : r ∈ Set.Ioc a₁ b)
     (hm : R₀.Common C r α)
-    (prior : ∀ t ∈ Set.Ico l r, ∃ β, R₀.Common C t β ∧
+    (prior : ∀ t ∈ Set.Ico a₁ r, ∃ β, R₀.Common C t β ∧
       P.Travel D η c V t (R₀.levels t) w β C v g) :
     P.Position D η c V r (R₀.levels r) w α C v g ∧
     P.Credit D η V r (R₀.levels r) α C v ∧
     (∀ i, i ∉ P.plan.book.members → ∀ t ∈ C, ∀ z ∈ R₀.levels r t, α i < z i) ∧
     (r ∉ heights V (D.lo η) G.high → P.plan.Covered D.m η α C) := by
   obtain ⟨s₀,hs₀⟩ := ne
-  obtain ⟨β,hm₀,h₀⟩ := prior l ⟨le_rfl,hr.1⟩
-  have seg := R₀.segment hl.1 hr.2 hr.1
-  have start := hl.1.trans_lt hr.1
+  obtain ⟨β,hm₀,h₀⟩ := prior a₁ ⟨le_rfl,hr.1⟩
+  have seg := R₀.segment le_rfl hr.2 hr.1
   have ev : ∀ᶠ t in 𝓝[<] r, D.Tuple η V t (R₀.levels t) ∧
       P.Travel D η c V t (R₀.levels t) w (R₀.coord s₀ t) C v g := by
     filter_upwards [Ioo_mem_nhdsLT hr.1] with t ht
-    have low := hl.1.trans ht.1.le
     obtain ⟨γ,hγ,trav⟩ := prior t ⟨ht.1.le,ht.2⟩
-    rw [R₀.coord_eq (live s₀ hs₀) low (hγ s₀ hs₀).1]
-    exact ⟨R₀.tuple low,trav⟩
-  have comm := weakComm_limit (R₀.tendsto_minima_left (live s₀ hs₀) start (hm s₀ hs₀).1)
+    rw [R₀.coord_eq (live s₀ hs₀) ht.1.le (hγ s₀ hs₀).1]
+    exact ⟨R₀.tuple ht.1.le,trav⟩
+  have comm := weakComm_limit (R₀.tendsto_minima_left (live s₀ hs₀) hr.1 (hm s₀ hs₀).1)
     (ev.mono fun _ h => h.2.comm)
   have region := comm.region R₀.land live (fun t ht => by
     rw [Data.box_eq]
@@ -406,7 +404,7 @@ theorem travel_limit (ne : C.Nonempty) (live : ∀ t ∈ C, ¬ G.Statewise t)
     refine ⟨h₀.toState.upper seg.sub,((hm s₀ hs₀).1.le (hm₀ s₀ hs₀).1 (seg.sub s₀)).trans h₀.le,
       region,comm,fun t ht => (hm t ht).1,fun t ht => (hm t ht).2,?_⟩
     exact fun i hi t ht => (h₀.gaps i hi t ht).trans (sub_le_sub hr.1.le le_rfl)
-  have near := pos.matching (fun t ht => R₀.approach_left (live t ht) start)
+  have near := pos.matching (fun t ht => R₀.approach_left (live t ht) hr.1)
     (r := id) (β' := R₀.coord s₀) (X := R₀.levels)
     (tendsto_id.mono_right nhdsWithin_le_nhds) (ev.mono fun _ h => h.1)
     (ev.mono fun _ h => h.2.toPosition) (ev.mono fun _ h => h.2.full)
@@ -418,7 +416,7 @@ theorem travel_limit (ne : C.Nonempty) (live : ∀ t ∈ C, ¬ G.Statewise t)
   refine ⟨pos,iff.mp p.credit,fun i hi s hs =>
     seg.strict_top (live s hs) (hm₀ s hs).1 (hm s hs).1 (strict i hi s hs),?_⟩
   intro hn i hi s hs
-  have gap (t) (ht : t ∈ Set.Icc l r) : t ∉ heights V (D.lo η) G.high := by
+  have gap (t) (ht : t ∈ Set.Icc a₁ r) : t ∉ heights V (D.lo η) G.high := by
     rcases ht.2.eq_or_lt with he | ht'
     · exact he.symm ▸ hn
     exact seg.gap t ⟨ht.1,ht'⟩
@@ -433,11 +431,11 @@ theorem travel_limit (ne : C.Nonempty) (live : ∀ t ∈ C, ¬ G.Statewise t)
 end File
 end
 
-/-! Regular ascent, with restarts only after a strict fall in the
-number of states. The index allocation stays fixed on a regular interval. -/
+/-! Choose an obstruction with the fewest states among all regular subintervals
+ending at the given upper level. Every further reduction now preserves the state set. -/
 section
 namespace File
-variable {a₁ r l : ℝ} (R₀ : Regular D η c V a₁ b U W)
+variable {a₁ r : ℝ} (R₀ : Regular D η c V a₁ b U W)
 
 theorem Present.travel (p : P.Present D η V b U α C v g)
     (land : G.Landscape D η c V) (tu : D.Tuple η V b U) (hb : 0 < b)
@@ -446,76 +444,57 @@ theorem Present.travel (p : P.Present D η V b U α C v g)
   obtain ⟨d,hd,le,gap⟩ := p.toState.gaps tu hb
   exact ⟨d,⟨p.toState.relax hd le,le_rfl,p.region land tu,p.comm,p.minima,p.common,gap⟩,hc,p.credit⟩
 
-/-- Data retained while following a regular interval. -/
-abbrev Memory (I S : Type) := File I S × (I → ℝ) × ℝ
-
-/-- The stored witness remains valid along the chosen interval. -/
-def along (m : Memory I S) (K : Finset S) (t : ℝ) (β : I → ℝ) :=
-  m.1.Travel D η c V t (R₀.levels t) m.2.1 β K R₀.lower.N m.2.2
-
-include R₀
-theorem advance (ne : C.Nonempty) (hr : r ∈ Set.Ico a₁ b)
-    (m : Memory I S) (h : along R₀ m C r α) :
-    R₀.Progress (along R₀) m C r α := by
-  change m.1.Travel D η c V r (R₀.levels r) m.2.1 α C R₀.lower.N m.2.2 at h
-  by_cases strong : G.StrongComm D.m α η C
-  · refine .inl ⟨h.reg,?_⟩
-    have up := h.forward strong (fun s hs => R₀.closure_part hr (h.reg.unsolved s hs))
-    filter_upwards [self_mem_nhdsWithin,up] with t ht hu β hm
-    obtain ⟨γ,hγ⟩ := hu (R₀.levels t) (R₀.tuple (hr.1.trans (le_of_lt ht)))
-      (R₀.mono hr.1 (le_of_lt ht))
-    obtain ⟨s,hs⟩ := ne
-    rw [(hm s hs).1.unique (hγ.minima s hs)]
-    exact hγ
-  obtain ⟨Q,p,hc⟩ := h.real
-  have pos := R₀.pos.trans_le hr.1
-  obtain ⟨d,frm⟩ := p.frame R₀.land (R₀.tuple hr.1) pos
-  obtain ⟨B,hB,com,R,e,hR,cov⟩ := frm.neutral R₀.land (R₀.tuple hr.1) pos hc
-  obtain ⟨f,hf⟩ := hR.travel R₀.land (R₀.tuple hr.1) pos cov
-  refine .inr ⟨B,⟨hB,?_⟩,hR.ne,(R,α,f),hf⟩
-  intro sub
-  exact strong ((Finset.Subset.antisymm hB sub) ▸ com)
-
-theorem endpoint (ne : C.Nonempty) (live : ∀ t ∈ C, ¬ G.Statewise t)
-    (hl : l ∈ Set.Ico a₁ b) (hr : r ∈ Set.Ioc l b) (m : Memory I S)
-    (hm : R₀.Common C r α)
-    (prior : ∀ t ∈ Set.Ico l r, ∃ β, R₀.Common C t β ∧ along R₀ m C t β) :
-    (r < b → along R₀ m C r α) ∧
-    (r = b → D.Boundary η V (Reg D η V) (Arr D η V) b W C) := by
-  obtain ⟨pos,cred,strict,full⟩ := travel_limit R₀ (P := m.1) (w := m.2.1) (g := m.2.2)
-    (v := R₀.lower.N) ne live hl hr hm prior
-  constructor
-  · exact fun lt => ⟨pos,full (R₀.gap _ ⟨hl.1.trans hr.1.le,lt⟩),cred⟩
-  intro he
-  subst r
-  obtain ⟨Q,hQ,eq⟩ := pos.realize cred
-  rw [R₀.right] at hQ strict
-  have p := hQ.number (n := R₀.upper.N) (fun s hs => R₀.indices (live s hs))
-  by_cases ev : b ∈ heights V (D.lo η) G.high
-  · rw [Data.Boundary,ite_eq_left ev]
-    exact ⟨R₀.upper,Q,α,m.2.2,p,by rw [eq]; exact strict⟩
-  rw [Data.Boundary,ite_eq_right ev]
-  exact ⟨R₀.upper,Q,α,m.2.2,p,by unfold Scheme.Covered; rw [eq]; exact full ev⟩
-
+include R₀ in
 theorem ascent (K : Finset S) (obs : Reg D η V a₁ U K) :
     ∃ B, D.Boundary η V (Reg D η V) (Arr D η V) b W B := by
-  obtain ⟨_,P,α,g,p,full⟩ := obs
-  obtain ⟨d,tr⟩ := p.travel R₀.land R₀.lower R₀.pos full
-  have init : along R₀ (P,α,d) K a₁ α := by
-    unfold along
-    rw [R₀.left]
-    exact tr
-  have comm : R₀.Common K a₁ α := by
-    intro s hs
-    simp only [R₀.left]
+  classical
+  let pool := K.powerset.filter fun C =>
+    ∃ a Y, Regular D η c V a b Y W ∧ Reg D η V a Y C
+  have hk : K ∈ pool := mem_filter.mpr ⟨mem_powerset.mpr (Subset.refl _),a₁,U,R₀,obs⟩
+  obtain ⟨C,hC,least⟩ := exists_min_image pool card ⟨K,hk⟩
+  obtain ⟨sub,a,Y,R,_,P,α,g,p,full⟩ := mem_filter.mp hC
+  obtain ⟨d,tr⟩ := p.travel R.land R.lower R.pos full
+  let Q t β := P.Travel D η c V t (R.levels t) α β C R.lower.N d
+  have init : Q a α := by unfold Q; rw [R.left]; exact tr
+  have comm : R.Common C a α := fun s hs => by
+    rw [R.left]
     exact ⟨p.minima s hs,p.common s hs⟩
-  obtain ⟨B,_,_,_,_,_,arr⟩ := R₀.ascent_with_cuts
-    (T := fun _ C _ => D.Boundary η V (Reg D η V) (Arr D η V) b W C)
-    p.ne p.live comm (p.toState.floors full) init
-    (fun _ _ ne _ hr m _ _ _ hy => advance R₀ ne hr m hy)
-    (fun _ sub ne _ hl _ hr m _ hm prior =>
-      endpoint R₀ ne (fun s hs => p.live s (sub hs)) hl hr m hm prior)
-  exact ⟨B,arr⟩
+  have strong {r β} (hr : r ∈ Set.Ico a b) (h : Q r β) : G.StrongComm D.m β η C := by
+    have seg := R.segment hr.1 le_rfl hr.2
+    rw [R.right] at seg
+    obtain ⟨F,t,cov⟩ := h.real
+    obtain ⟨_,frm⟩ := t.frame R.land seg.lower seg.pos
+    obtain ⟨B,hB,com,L,e,pr,hf⟩ := frm.neutral R.land seg.lower seg.pos cov
+    have eq (s) (hs : s ∈ B) : R.lower.N s = seg.lower.N s :=
+      (R.indices (pr.live s hs)).trans (seg.indices (pr.live s hs)).symm
+    have small : B ∈ pool := mem_filter.mpr
+      ⟨mem_powerset.mpr (hB.trans (mem_powerset.mp sub)),r,R.levels r,seg,
+        seg.lower,L,β,e,pr.number eq,hf⟩
+    exact (eq_of_subset_of_card_le hB (least B small)) ▸ com
+  refine ⟨C,R.ascent (Q := Q) p.ne p.live comm (p.toState.floors full) init ?_ ?_⟩
+  · intro r hr β _ h
+    refine ⟨h.reg,?_⟩
+    have up := h.forward (strong hr h) (fun s hs => R.closure_part hr (h.reg.unsolved s hs))
+    filter_upwards [self_mem_nhdsWithin,up] with t ht hu γ hm
+    obtain ⟨δ,hδ⟩ := hu (R.levels t) (R.tuple (hr.1.trans (le_of_lt ht)))
+      (R.mono hr.1 (le_of_lt ht))
+    obtain ⟨s,hs⟩ := p.ne
+    rw [(hm s hs).1.unique (hδ.minima s hs)]
+    exact hδ
+  intro r hr β hm prior
+  obtain ⟨pos,cred,strict,covered⟩ := travel_limit R (P := P) (w := α) (g := d)
+    (v := R.lower.N) p.ne p.live hr hm prior
+  refine ⟨fun lt => ⟨pos,covered (R.gap _ ⟨hr.1.le,lt⟩),cred⟩,?_⟩
+  intro he
+  subst r
+  obtain ⟨F,hF,eq⟩ := pos.realize cred
+  rw [R.right] at hF strict
+  have pr := hF.number (n := R.upper.N) (fun s hs => R.indices (p.live s hs))
+  unfold Data.Boundary
+  split
+  · exact ⟨R.upper,F,β,d,pr,by rw [eq]; exact strict⟩
+  rename_i ev
+  exact ⟨R.upper,F,β,d,pr,by unfold Scheme.Covered; rw [eq]; exact covered ev⟩
 
 end File
 end

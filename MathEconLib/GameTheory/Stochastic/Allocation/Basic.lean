@@ -46,12 +46,6 @@ theorem ordinary_continuous (G : Game A) (s : S) (u : S → I → ℝ) :
     Continuous (G.ordinary s u) :=
   (G.continuous_ordinary s).comp (continuous_const.prodMk continuous_id)
 
-theorem isClosed_ordinary (G : Game A) (s : S) :
-    IsClosed {q : (S → I → ℝ) × Mix A s | q.2 ∈ eqSet (G.ordinary s q.1)} := by
-  simp_rw [← nash_iff]
-  exact isClosed_eq (continuous_nash (g := fun q : (S → I → ℝ) × Mix A s => G.ordinary s q.1)
-    continuous_snd (G.continuous_ordinary s)) continuous_snd
-
 /-- All equilibrium outputs lie in the stated set. -/
 def mapsTo (G : Game A) (s : S) (u : S → I → ℝ) (T : Set (I → ℝ)) : Prop :=
   ∀ x ∈ eqSet (G.ordinary s u), G.output u x ∈ T
@@ -65,94 +59,36 @@ theorem mapsTo.one (h : G.mapsTo s u C) : G.allocation s u C = 1 := by
 
 variable {f : (I → ℝ) → ℝ} {l r : I → ℝ}
 
-theorem selected_closed {P : Type} [TopologicalSpace P] {w : P → S → I → ℝ}
-    (hw : Continuous w) (hf : Continuous f) (hp : C ∈ parts (below f l r a))
-    (h : ∀ p, G.mapsTo s (w p) (below f l r a)) :
-    IsClosed {q : P × Mix A s | q.2 ∈ G.selected s (w q.1) C} ∧
-    IsClosed {q : P × Mix A s | q.2 ∈ eqSet (G.ordinary s (w q.1)) \ G.selected s (w q.1) C} := by
-  have hc : Continuous (fun q : P × Mix A s => (w q.1, q.2)) :=
-    (hw.comp continuous_fst).prodMk continuous_snd
-  have he : IsClosed {q : P × Mix A s | q.2 ∈ eqSet (G.ordinary s (w q.1))} :=
-    (G.isClosed_ordinary s).preimage hc
-  have ho := (G.continuous_output s).comp hc
-  simp only [Function.comp_def] at ho
-  constructor
-  · have eq : {q : P × Mix A s | q.2 ∈ G.selected s (w q.1) C} =
-        {q | q.2 ∈ eqSet (G.ordinary s (w q.1))} ∩
-        (fun q : P × Mix A s => G.output (w q.1) q.2) ⁻¹' closure C := by
-      ext q
-      exact ⟨fun hx => ⟨hx.1, subset_closure hx.2⟩,
-        fun hx => ⟨hx.1, part_mem_of_closure hp (h _ _ hx.1) hx.2⟩⟩
-    rw [eq]
-    exact he.inter (isClosed_closure.preimage ho)
-  · have eq : {q : P × Mix A s | q.2 ∈ eqSet (G.ordinary s (w q.1)) \ G.selected s (w q.1) C} =
-        {q | q.2 ∈ eqSet (G.ordinary s (w q.1))} ∩
-        (fun q : P × Mix A s => G.output (w q.1) q.2) ⁻¹' closure (below f l r a \ C) := by
-      ext q
-      refine ⟨fun hx => ⟨hx.1, subset_closure ⟨h _ _ hx.1, fun hy => hx.2 ⟨hx.1, hy⟩⟩⟩, ?_⟩
-      rintro ⟨hx, hy⟩
-      refine ⟨hx, fun hz => ?_⟩
-      obtain ⟨O, hO, hs⟩ := mem_nhdsWithin_iff_exists_mem_nhds_inter.mp (part_nhds hf hp hz.2)
-      obtain ⟨y, hyO, hy', hyn⟩ := mem_closure_iff_nhds.mp hy O hO
-      exact hyn (hs ⟨hyO, hy'.1⟩)
-    rw [eq]
-    exact he.inter (isClosed_closure.preimage ho)
+/-- Classify outputs at the original game. At nearby parameters they
+only have to stay in the box. -/
+theorem allocation_local (hf : Continuous f) (hp : C ∈ parts (below f l r a))
+    (h : G.mapsTo s u (below f l r a)) :
+    Isolated (G.ordinary s u) (G.selected s u C) ∧
+    ∀ᶠ v in 𝓝 u, G.mapsTo s v (Set.Icc l r) → G.allocation s v C = G.allocation s u C := by
+  refine ind_local (G := G.ordinary s) (B := fun v => G.selected s v C)
+    (G.continuous_ordinary s) (fun _ _ hx => hx.1) (E := fun v => G.mapsTo s v (Set.Icc l r))
+    (fun x hx => (h x hx).1) ?_
+  intro x hx
+  filter_upwards [(G.continuous_output s).continuousAt.eventually
+    (eventually_mem_part_iff hf hp (h x hx))] with q hq hm he
+  exact and_congr (iff_of_true he hx) (hq (hm _ he))
 
 theorem isolated_selected (hf : Continuous f) (hp : C ∈ parts (below f l r a))
     (h : G.mapsTo s u (below f l r a)) :
-    Isolated (G.ordinary s u) (G.selected s u C) := by
-  obtain ⟨h₁,h₂⟩ := selected_closed (w := fun _ : Unit => u) continuous_const hf hp (fun _ => h)
-  have hc : Continuous (fun x : Mix A s => ((),x)) := continuous_const.prodMk continuous_id
-  exact ⟨fun _ hx => hx.1, h₁.preimage hc, h₂.preimage hc⟩
+    Isolated (G.ordinary s u) (G.selected s u C) :=
+  (allocation_local hf hp h).1
 
 theorem allocation_constant {Q : Set (S → I → ℝ)} (hQ : IsPreconnected Q)
     (hf : Continuous f) (hp : C ∈ parts (below f l r a))
     (h : ∀ w ∈ Q, G.mapsTo s w (below f l r a)) (hu : u ∈ Q) (hv : v ∈ Q) :
     G.allocation s u C = G.allocation s v C := by
   let _ : PreconnectedSpace Q := isPreconnected_iff_preconnectedSpace.mp hQ
-  obtain ⟨h₁,h₂⟩ := selected_closed (w := fun t : Q => t.val)
-    continuous_subtype_val hf hp (fun t => h _ t.property)
-  have hw : Continuous (fun q : Q × Mix A s => (q.1.val,q.2)) :=
-    (continuous_subtype_val.comp continuous_fst).prodMk continuous_snd
-  have hc := (G.continuous_ordinary s).comp hw
-  simp only [Function.comp_def] at hc
-  exact ind_constant (G := fun t : Q => G.ordinary s t.val) (B := fun t => G.selected s t.val C)
-    hc (fun _ _ hx => hx.1) h₁ h₂ ⟨u,hu⟩ ⟨v,hv⟩
-
-theorem allocation_eventually (hf : Continuous f) (hp : C ∈ parts (below f l r a))
-    (h : G.mapsTo s u (below f l r a)) :
-    ∀ᶠ v in 𝓝 u, G.mapsTo s v (below f l r a) → G.allocation s v C = G.allocation s u C := by
-  let Q := {v | G.mapsTo s v (below f l r a)}
-  apply (eventually_nhdsWithin_iff (s := Q)
-    (p := fun v => G.allocation s v C = G.allocation s u C)).mp
-  rw [nhdsWithin_eq_map_subtype_coe (show u ∈ Q from h),
-    eventually_map]
-  obtain ⟨h₁,h₂⟩ := selected_closed (w := fun t : Q => t.val)
-    continuous_subtype_val hf hp (fun t => t.property)
-  have hw : Continuous (fun q : Q × Mix A s => (q.1.val,q.2)) :=
-    (continuous_subtype_val.comp continuous_fst).prodMk continuous_snd
-  have hc := (G.continuous_ordinary s).comp hw
-  simp only [Function.comp_def] at hc
-  exact ind_locally_constant (G := fun t : Q => G.ordinary s t.val)
-    (B := fun t => G.selected s t.val C)
-    hc (fun _ _ hx => hx.1) h₁ h₂ ⟨u,h⟩
-
-theorem eventually_strict (hf : Continuous f)
-    (h : ∀ x ∈ eqSet (G.ordinary s u), f (G.output u x) < a) :
-    ∀ᶠ v in 𝓝 u, ∀ x ∈ eqSet (G.ordinary s v), f (G.output v x) < a := by
-  have he : ∀ᶠ v in 𝓝 u, ∀ x ∈ (Set.univ : Set (Mix A s)),
-      x ∈ eqSet (G.ordinary s v) → f (G.output v x) < a := by
-    refine isCompact_univ.eventually_forall_of_forall_eventually
-      (P := fun v x => x ∈ eqSet (G.ordinary s v) → f (G.output v x) < a) ?_
-    intro x _
-    by_cases hx : x ∈ eqSet (G.ordinary s u)
-    · filter_upwards [(hf.comp (G.continuous_output s)).continuousAt.eventually
-        (gt_mem_nhds (h x hx))] with q hq
-      exact fun _ => hq
-    · filter_upwards [(G.isClosed_ordinary s).isOpen_compl.mem_nhds
-        (show (u,x) ∈ _ from hx)] with q hq
-      exact fun h => (hq h).elim
-  exact he.mono (fun _ hv x => hv x (Set.mem_univ _))
+  refine (IsLocallyConstant.iff_eventually_eq
+    (fun w : Q => G.allocation s w.val C)).mpr ?_ |>.apply_eq_of_preconnectedSpace ⟨u,hu⟩ ⟨v,hv⟩
+  intro w
+  filter_upwards [continuous_subtype_val.continuousAt.eventually
+    (allocation_local hf hp (h _ w.property)).2] with z hz
+  exact hz (fun x hx => (h _ z.property x hx).1)
 
 theorem allocation_stable (H : G.Landscape D η c V) (hu : D.Inputs η u)
     (hp : C ∈ parts (below (V s) (D.lo η s) (G.high s) a))
@@ -161,8 +97,8 @@ theorem allocation_stable (H : G.Landscape D η c V) (hu : D.Inputs η u)
   have hf := (H.potential.smooth s).continuous
   have hm : G.mapsTo s u (below (V s) (D.lo η s) (G.high s) a) := by
     exact fun x hx => ⟨D.box_eq η s ▸ hu.output H.small.1.le hx, h x hx⟩
-  filter_upwards [allocation_eventually hf hp hm, eventually_strict hf h] with v hv hv' hw
-  exact hv (fun x hx => ⟨D.box_eq η s ▸ hw.output H.small.1.le hx, hv' x hx⟩)
+  filter_upwards [(allocation_local hf hp hm).2] with v hv hw
+  exact hv (fun _ hx => D.box_eq η s ▸ hw.output H.small.1.le hx)
 
 namespace Data
 
@@ -368,30 +304,6 @@ end
 
 /-! Side allocations below an event and the transient freezing step. -/
 section
-omit [DecidableEq I] in
-theorem part_interior_approx {f : (I → ℝ) → ℝ} {l r w : I → ℝ}
-    (hf : Continuous f) (hl : ∀ i, l i < r i) (hp : C ∈ parts (below f l r a))
-    (hw : w ∈ closure C) :
-    w ∈ closure (C ∩ {y | ∀ i, l i < y i ∧ y i < r i}) := by
-  let R := Set.univ.pi (fun i => Set.Ioo (l i) (r i))
-  have sub : R ⊆ Set.Icc l r := fun y hy =>
-    ⟨fun i => (hy i (Set.mem_univ _)).1.le,fun i => (hy i (Set.mem_univ _)).2.le⟩
-  have hb : Set.Icc l r ⊆ closure R := by
-    unfold R
-    rw [closure_pi_set]
-    intro x hx i _
-    dsimp only
-    rw [closure_Ioo (hl i).ne]
-    exact ⟨hx.1 i,hx.2 i⟩
-  refine closure_minimal ?_ isClosed_closure hw
-  intro x hx
-  obtain ⟨O,hO,ho⟩ := mem_nhdsWithin_iff_exists_mem_nhds_inter.mp (part_nhds hf hp hx)
-  rw [mem_closure_iff_nhds]
-  intro Z hZ
-  obtain ⟨y,⟨hy,hyo⟩,hyr⟩ := mem_closure_iff_nhds.mp
-    (hb (part_subset hp hx).1) (Z ∩ O) (inter_mem hZ hO)
-  exact ⟨y,hy,ho ⟨hyo,sub hyr⟩,fun i => hyr i (Set.mem_univ _)⟩
-
 omit [∀ s i, Nonempty (A s i)] in
 theorem selected_union (G : Game A) (s : S) (u : S → I → ℝ) (C L : Set (I → ℝ)) :
     G.selected s u (C ∪ L) = G.selected s u C ∪ G.selected s u L := by
@@ -459,161 +371,6 @@ theorem Pending.transient {F : Finset S} {w : I → ℝ} (P : Pending D η c V F
   refine h.transient P.land P.height hu (P.unsolved s hs) hpos fun x hx => ?_
   exact lt_of_le_of_ne (h.outputs P.land P.height hu s x hx).2
     (fun he => hno x hx ((P.top_iff hs hx).mp he))
-end
-
-/-! Continuation on any clopen part of the ordinary equilibrium graph,
-including what remains after isolating the top rectangles. -/
-section
-variable {Q Z : Set (S → I → ℝ)}
-variable {B F : (S → I → ℝ) → Set (Mix A s)}
-
-/-- Equilibria outside the designated family. -/
-def rest (G : Game A) (s : S) (B : (S → I → ℝ) → Set (Mix A s))
-    (v : S → I → ℝ) : Set (Mix A s) := eqSet (G.ordinary s v) \ B v
-
-/-- A portion of the equilibrium set followed as labels vary. -/
-structure Piece (G : Game A) (s : S) (Q : Set (S → I → ℝ))
-    (B : (S → I → ℝ) → Set (Mix A s)) : Prop where
-  sub : ∀ v ∈ Q, B v ⊆ eqSet (G.ordinary s v)
-  closed : ∀ {P : Type} [TopologicalSpace P] {w : P → S → I → ℝ},
-    Continuous w → (∀ p, w p ∈ Q) → IsClosed {q : P × Mix A s | q.2 ∈ B (w q.1)}
-  other : ∀ {P : Type} [TopologicalSpace P] {w : P → S → I → ℝ},
-    Continuous w → (∀ p, w p ∈ Q) → IsClosed {q : P × Mix A s | q.2 ∈ G.rest s B (w q.1)}
-
-namespace Piece
-omit [∀ s i, Nonempty (A s i)] in
-theorem shrink (h : G.Piece s Q B) (hz : Z ⊆ Q) : G.Piece s Z B where
-  sub v hv := h.sub v (hz hv)
-  closed hw hm := h.closed hw (fun p => hz (hm p))
-  other hw hm := h.other hw (fun p => hz (hm p))
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem compl (h : G.Piece s Q B) : G.Piece s Q (G.rest s B) where
-  sub _ _ _ hx := hx.1
-  closed hw hm := h.other hw hm
-  other := by
-    intro P _ w hw hm
-    have eq : {q : P × Mix A s | q.2 ∈ G.rest s (G.rest s B) (w q.1)} =
-        {q : P × Mix A s | q.2 ∈ B (w q.1)} := by
-      ext q
-      exact ⟨fun hx => by_contra (fun hn => hx.2 ⟨hx.1,hn⟩),
-        fun hx => ⟨h.sub _ (hm _) hx,fun hn => hn.2 hx⟩⟩
-    rw [eq]
-    exact h.closed hw hm
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem union (h : G.Piece s Q B) (hf : G.Piece s Q F) :
-    G.Piece s Q (fun v => B v ∪ F v) where
-  sub v hv := Set.union_subset (h.sub v hv) (hf.sub v hv)
-  closed hw hm := (h.closed hw hm).union (hf.closed hw hm)
-  other := by
-    intro P _ w hw hm
-    have eq : {q : P × Mix A s | q.2 ∈ G.rest s (fun v => B v ∪ F v) (w q.1)} =
-        {q : P × Mix A s | q.2 ∈ G.rest s B (w q.1)} ∩
-          {q : P × Mix A s | q.2 ∈ G.rest s F (w q.1)} := by
-      ext q
-      simp only [rest, Set.mem_ofPred_eq, Set.mem_sdiff, Set.mem_union,Set.mem_inter_iff]
-      tauto
-    rw [eq]
-    exact (h.other hw hm).inter (hf.other hw hm)
-
-theorem empty (G : Game A) (s : S) (Q : Set (S → I → ℝ)) :
-    G.Piece s Q (fun _ => ∅) where
-  sub _ _ := Set.empty_subset _
-  closed := by intros; simp
-  other := by
-    intro P _ w hw hm
-    simp only [rest, Set.sdiff_empty]
-    exact (G.isClosed_ordinary s).preimage ((hw.comp continuous_fst).prodMk continuous_snd)
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem isolated (h : G.Piece s Q B) (hu : u ∈ Q) :
-    Isolated (G.ordinary s u) (B u) := by
-  have hc : Continuous (fun x : Mix A s => ((),x)) := continuous_const.prodMk continuous_id
-  exact ⟨h.sub _ hu, (h.closed continuous_const (fun _ => hu)).preimage hc,
-    (h.other continuous_const (fun _ => hu)).preimage hc⟩
-
-theorem stable (h : G.Piece s Q B) (hu : u ∈ Q) :
-    ∀ᶠ v in 𝓝 u, v ∈ Q → ind (G.ordinary s v) (B v) = ind (G.ordinary s u) (B u) := by
-  rw [← eventually_nhdsWithin_iff, nhdsWithin_eq_map_subtype_coe hu,eventually_map]
-  have hw : Continuous (fun q : Q × Mix A s => (q.1.val,q.2)) :=
-    (continuous_subtype_val.comp continuous_fst).prodMk continuous_snd
-  have hc := (G.continuous_ordinary s).comp hw
-  simp only [Function.comp_def] at hc
-  exact ind_locally_constant (G := fun t : Q => G.ordinary s t.val)
-    (B := fun t => B t.val) hc (fun t => h.sub _ t.property)
-    (h.closed continuous_subtype_val (fun t => t.property))
-    (h.other continuous_subtype_val (fun t => t.property)) ⟨u,hu⟩
-
-variable {f : (I → ℝ) → ℝ} {l r : I → ℝ}
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem strict (h : G.Piece s Q B) (hu : u ∈ Q) (hf : Continuous f)
-    (hlt : ∀ x ∈ B u, f (G.output u x) < a) :
-    ∀ᶠ v in 𝓝 u, v ∈ Q → ∀ x ∈ B v, f (G.output v x) < a := by
-  rw [← eventually_nhdsWithin_iff, nhdsWithin_eq_map_subtype_coe hu,eventually_map]
-  have hw : Continuous (fun q : Q × Mix A s => (q.1.val,q.2)) :=
-    (continuous_subtype_val.comp continuous_fst).prodMk continuous_snd
-  have hc := (hf.comp (G.continuous_output s)).comp hw
-  simp only [Function.comp_def] at hc
-  let p : Q := ⟨u,hu⟩
-  have hh : ∀ᶠ v in 𝓝 p, ∀ x ∈ (Set.univ : Set (Mix A s)), x ∈ B v.val →
-      f (G.output v.val x) < a := by
-    refine isCompact_univ.eventually_forall_of_forall_eventually
-      (P := fun (v : Q) x => x ∈ B v.val → f (G.output v.val x) < a) ?_
-    intro x _
-    by_cases hx : x ∈ B u
-    · filter_upwards [hc.continuousAt.eventually (gt_mem_nhds (hlt x hx))] with q hq
-      exact fun _ => hq
-    · have he := h.closed (w := fun t : Q => t.val) continuous_subtype_val (fun t => t.property)
-      filter_upwards [he.isOpen_compl.mem_nhds (show (p,x) ∈ _ from hx)] with q hq
-      exact fun hy => (hq hy).elim
-  exact hh.mono (fun _ hv x => hv x (Set.mem_univ _))
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem cut (h : G.Piece s Q B) (hf : Continuous f) (hp : C ∈ parts (below f l r a))
-    (hm : ∀ v ∈ Q, ∀ x ∈ B v, G.output v x ∈ below f l r a) :
-    G.Piece s Q (fun v => B v ∩ G.output v ⁻¹' C) where
-  sub v hv _ hx := h.sub _ hv hx.1
-  closed := by
-    intro P _ w hw hq
-    have hc : Continuous (fun q : P × Mix A s => (w q.1,q.2)) :=
-      (hw.comp continuous_fst).prodMk continuous_snd
-    have ho := (G.continuous_output s).comp hc
-    simp only [Function.comp_def] at ho
-    have eq : {q : P × Mix A s | q.2 ∈ B (w q.1) ∩ G.output (w q.1) ⁻¹' C} =
-        {q | q.2 ∈ B (w q.1)} ∩ (fun q : P × Mix A s => G.output (w q.1) q.2) ⁻¹' closure C := by
-      ext q
-      exact ⟨fun hx => ⟨hx.1,subset_closure hx.2⟩,
-        fun hx => ⟨hx.1,part_mem_of_closure hp (hm _ (hq _) _ hx.1) hx.2⟩⟩
-    rw [eq]
-    exact (h.closed hw hq).inter (isClosed_closure.preimage ho)
-  other := by
-    intro P _ w hw hq
-    have hc : Continuous (fun q : P × Mix A s => (w q.1,q.2)) :=
-      (hw.comp continuous_fst).prodMk continuous_snd
-    have ho := (G.continuous_output s).comp hc
-    simp only [Function.comp_def] at ho
-    have eq : {q : P × Mix A s | q.2 ∈ G.rest s (fun v => B v ∩ G.output v ⁻¹' C) (w q.1)} =
-        {q : P × Mix A s | q.2 ∈ G.rest s B (w q.1)} ∪
-          ({q | q.2 ∈ B (w q.1)} ∩ (fun q : P × Mix A s => G.output (w q.1) q.2) ⁻¹'
-            closure (below f l r a \ C)) := by
-      ext q
-      constructor
-      · intro hx
-        by_cases hb : q.2 ∈ B (w q.1)
-        · exact Or.inr ⟨hb,subset_closure ⟨hm _ (hq _) _ hb,fun hy => hx.2 ⟨hb,hy⟩⟩⟩
-        exact Or.inl ⟨hx.1,hb⟩
-      rintro (⟨hx,hn⟩ | ⟨hx,hz⟩)
-      · exact ⟨hx,fun hy => hn hy.1⟩
-      refine ⟨h.sub _ (hq _) hx,fun hy => ?_⟩
-      obtain ⟨O,hO,hs⟩ := mem_nhdsWithin_iff_exists_mem_nhds_inter.mp (part_nhds hf hp hy.2)
-      obtain ⟨z,hzo,hzt,hzn⟩ := mem_closure_iff_nhds.mp hz O hO
-      exact hzn (hs ⟨hzo,hzt.1⟩)
-    rw [eq]
-    exact (h.other hw hq).union ((h.closed hw hq).inter (isClosed_closure.preimage ho))
-
-end Piece
 end
 
 end MathEconLib.GameTheory.Stochastic.Game

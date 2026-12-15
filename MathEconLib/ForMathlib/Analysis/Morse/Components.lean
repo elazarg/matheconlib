@@ -80,6 +80,20 @@ theorem part_nhds (hv : Continuous V) (h : C ∈ parts (below V lo hi a))
     ⟨Metric.mem_ball_self hr, h₀.1⟩ (fun _ hz => ⟨hz.2, hball hz.1⟩)
 
 omit [DecidableEq I] [Fintype I] in
+/-- Below the level, nearby points of the box stay on the same side of
+the partition into a component and its complement. -/
+theorem eventually_mem_part_iff [Finite I] (hv : Continuous V)
+    (h : C ∈ parts (below V lo hi a)) (hx : x ∈ below V lo hi a) :
+    ∀ᶠ y in 𝓝 x, y ∈ Icc lo hi → (y ∈ C ↔ x ∈ C) := by
+  letI := Fintype.ofFinite I
+  by_cases hc : x ∈ C
+  · filter_upwards [eventually_nhdsWithin_iff.mp (part_nhds hv h hc)] with y hy hy'
+    exact iff_of_true (hy hy') hc
+  have hn : x ∉ closure C := fun hh => hc (part_mem_of_closure h hx hh)
+  filter_upwards [isClosed_closure.isOpen_compl.mem_nhds hn] with y hy _
+  exact iff_of_false (fun h => hy (subset_closure h)) hc
+
+omit [DecidableEq I] [Fintype I] in
 theorem part_closure_subset (hv : Continuous V) (h : C ∈ parts (below V lo hi a)) :
     closure C ⊆ through V lo hi a :=
   closure_minimal (fun z hx => ⟨(part_subset h hx).1, (show V z < a from (part_subset h hx).2).le⟩)

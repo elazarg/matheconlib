@@ -287,9 +287,8 @@ theorem start (E : Event D η c V a U n) :
         fun _ hn => (hn ht).elim⟩
     obtain ⟨C,hc,he⟩ := hf s hs ht
     obtain ⟨y,hy⟩ := part_nonempty hc
-    have hc' := part_interior_approx (E.land.potential.smooth s).continuous
-      (D.nondegenerate E.land.small.1.le s) hc (subset_closure hy)
-    obtain ⟨x,_,hx,hi⟩ := mem_closure_iff_nhds.mp hc' _ univ_mem
+    obtain ⟨x,hx,_,hi⟩ := part_interior (E.land.potential.smooth s).continuous
+      (D.nondegenerate E.land.small.1.le s) hc (subset_closure hy) univ_mem
     exact ⟨x,C,fun hn => (hs hn).elim,fun hn => (ht hn).elim,
       fun _ _ => ⟨hc,hx,fun i => (hi i).1,he⟩⟩
   choose u W fixed sol low using ex
@@ -450,8 +449,6 @@ theorem transient (F : Phase D η c V a U n w H u W)
   have val := (F.event.pos s (F.unsolved _ hs)).trans_eq (F.worth s (F.unsolved _ hs))
   obtain ⟨C,hc,hcu,hp⟩ := F.toPending.transient F.event.upper F.mem hs val hno
   have hw := (F.pending s hs).approach hc hcu
-  have hcl := part_interior_approx (F.land.potential.smooth s).continuous
-    (D.nondegenerate F.land.small.1.le s) hc hw
   let Z := {v | D.Inputs η v → 0 < G.allocation s v C}
   let f : (I → ℝ) → S → I → ℝ := fun y => Function.update u s y
   have hf : Continuous f := (continuous_update (A := fun _ : S => I → ℝ) s).comp
@@ -461,7 +458,8 @@ theorem transient (F : Phase D η c V a U n w H u W)
     apply hf.continuousAt.preimage_mem_nhds
     rw [he]
     exact isOpen_interior.mem_nhds (mem_interior_iff_mem_nhds.mpr (inter_mem F.stable hp))
-  obtain ⟨y,hy,hyc,hyb⟩ := mem_closure_iff_nhds.mp hcl _ hn
+  obtain ⟨y,hyc,hy,hyb⟩ := part_interior (F.land.potential.smooth s).continuous
+    (D.nondegenerate F.land.small.1.le s) hc hw hn
   have nh : F.window ∩ Z ∈ 𝓝 (f y) := mem_interior_iff_mem_nhds.mp hy
   refine ⟨f y, fun _ => C, Finset.singleton_nonempty _, Finset.singleton_subset_iff.mpr hs,
     fun t ht => Function.update_of_ne

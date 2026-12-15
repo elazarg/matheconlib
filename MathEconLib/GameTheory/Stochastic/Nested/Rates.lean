@@ -451,46 +451,30 @@ theorem contract [PreconnectedSpace P] {p : P}
     (cut : ∀ q, q ≠ p → ∀ x ∈ eqSet ((T q).score G s), G.Stays C x → G.Stays B x)
     (q : P) (hq : q ≠ p) :
     (E p).number G C s = (T q).number G B s := by
-  classical
-  let K (v : P) := if v = p then C else B
-  have ho : K p = C := ite_eq_left rfl
-  have ne (v : P) (hv : v ≠ p) : K v = B := ite_eq_right hv
-  suffices tr : Tracks T G K s by
-    rw [number_eq C (eq p),← ho,← ne q hq]
-    exact tr.constant p q
-  refine ⟨ct,?_,?_⟩
-  · intro v
-    by_cases hv : v = p
-    · subst v
-      refine Eventually.of_forall fun u x hx => ?_
-      rw [ho]
-      by_cases hu : u = p
-      · rw [hu,ho]
-      rw [ne u hu]
-      exact ⟨fun h => hazard_zero (C := C) (Stays.mono (hazard_closed h.le) sub),
-        fun h => hazard_zero (cut u hu x hx (hazard_closed h.le))⟩
-    filter_upwards [isOpen_ne.mem_nhds hv] with u hu
-    intro x _
-    rw [ne u hu,ne v hv]
-  intro v x hx
+  -- Use the old set throughout. Off the initial point the cut makes
+  -- staying in it equivalent to staying in the smaller set.
+  have agree (v) (hv : v ≠ p) : (E v).number G C s = (T v).number G B s := by
+    rw [number_eq C (eq v),number,number]
+    congr 1
+    ext x
+    exact ⟨fun hx => ⟨hx.1,hazard_zero (cut v hv x hx.1 (hazard_closed hx.2.le))⟩,
+      fun hx => ⟨hx.1,hazard_zero (Stays.mono (hazard_closed hx.2.le) sub)⟩⟩
+  suffices h : IsLocallyConstant (fun v => (E v).number G C s) from
+    (h.apply_eq_of_preconnectedSpace p q).trans (agree q hq)
+  refine (IsLocallyConstant.iff_eventually_eq _).mpr fun v => ?_
   by_cases hv : v = p
   · subst v
-    rw [ho] at hx ⊢
-    have hx' : x ∈ (E p).Z G C s := by simpa only [Z,eq] using hx
+    refine (ce.number_slice (G := G) (C := C) (s := s) (p := p) ?_).2
+    intro x hx
     let F (_ : P) := (E p).F G s
     have cf : ∀ a, Continuous (fun v : P × Mix A s => F v.1 v.2 a) :=
       fun a => (varies_const (E p)).corner G continuous_snd a
     have off : ∀ u x a, Esc G C s a = 0 → F u x a = 0 := fun _ => old.off G
-    filter_upwards [isolate ce cf off hx' ht rfl] with y hy
-    intro he
-    rw [← eq y.1] at he
-    exact hy he (legacy old (sub hs) hz (same y.1) he)
-  rw [ne v hv] at hx ⊢
-  have cf : ∀ a, Continuous (fun v : P × Mix A s => (T v.1).F G s v.2 a) :=
-    fun a => (ct.comp continuous_fst).corner G continuous_snd a
-  have off : ∀ u x a, Esc G B s a = 0 → (T u).F G s x a = 0 := fun u => (new u).off G
-  filter_upwards [isolate ct cf off hx (hn v hv) rfl] with y hy
-  exact fun he => hy he ((new y.1).positive hs he)
+    filter_upwards [isolate ce cf off hx ht rfl] with y hy
+    exact fun he => hy he (legacy old (sub hs) hz (same y.1) he)
+  filter_upwards [isOpen_ne.mem_nhds hv, (ct.number_near (β := fun _ => α) hs new (hn v hv)).2]
+    with u hu same'
+  exact (agree u hu).trans (same'.trans (agree v hv).symm)
 
 end Device
 end MathEconLib.GameTheory.Stochastic.Game.Nested
@@ -506,38 +490,6 @@ variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable {G : Game A} {s s₀ : S} {C H : Finset S} {η c b g r z : ℝ} {D : G.Data}
     {w : I → ℝ} {u v : S → I → ℝ} {V : S → (I → ℝ) → ℝ}
-
-section
-omit [Fintype S]
-
-omit [DecidableEq I] [Fintype I] in
-theorem same_equilibria {L F : Score A s}
-    (h : ∀ x i d, L x i d = F x i d - w i) : eqSet L = eqSet F := by
-  ext x
-  simp only [mem_eqSet,h,sub_le_sub_iff_right]
-
-omit [DecidableEq I] in
-theorem shift_index [∀ s i, Nonempty (A s i)] {L F : Score A s}
-    {Z : Set (Mix A s)} (hL : Continuous L) (hi : Isolated L Z)
-    (h : ∀ x i d, L x i d = F x i d - w i) : ind L Z = ind F Z := by
-  let T (p : ℝ) : Score A s := fun x i d => L x i d + p * w i
-  have ht : Continuous (fun q : ℝ × Mix A s => T q.1 q.2) := by
-    refine continuous_pi fun i => continuous_pi fun d => ?_
-    exact ((continuous_apply d).comp ((continuous_apply i).comp
-      (hL.comp continuous_snd))).add (continuous_fst.mul continuous_const)
-  have he (p : ℝ) : eqSet (T p) = eqSet L := by
-    ext x
-    simp only [mem_eqSet,T,add_le_add_iff_right]
-  have sub (p : ℝ) : Z ⊆ eqSet (T p) := by rw [he]; exact hi.1
-  have hd : IsClosed {q : ℝ × Mix A s | q.2 ∈ eqSet (T q.1) \ Z} := by
-    simp only [he]
-    exact hi.2.2.preimage continuous_snd
-  have hi' := ind_constant (G := T) (B := fun _ => Z) ht sub (hi.2.1.preimage continuous_snd)
-    hd 0 1
-  have zero : T 0 = L := by funext x i d; simp [T]
-  have one : T 1 = F := by funext x i d; simp [T,h]
-  rwa [zero,one] at hi'
-end
 
 theorem score_zero (D : G.Data) (η : ℝ) (C : Finset S) (w : I → ℝ) (v : S → I → ℝ)
     (F : (I → ℝ) → ℝ) (hr : 0 < r) (h : ∀ t ∈ C, v t = w)
@@ -578,32 +530,29 @@ theorem selected (h : F.Birth C) (hs : s ∈ C) (_hs₀ : s₀ ∈ C) (hr : 0 < 
     ((scheme D η C w u (V s₀) 0).game r hr).Z G C s = G.selected s u (U s) := by
   have B := h.1
   have fix : ∀ t ∈ C, u t = w := fun t ht => B.fixed t (B.sub ht)
-  rw [Device.Z,same_equilibria (score_zero D η C w u (V s₀) hr fix),h.2.1 s hs]
+  rw [Device.Z,h.2.1 s hs]
+  have eq := score_zero (s := s) D η C w u (V s₀) hr fix
   ext x
+  have he : x ∈ eqSet (((scheme D η C w u (V s₀) 0).game r hr).score G s) ↔
+      x ∈ eqSet (G.ordinary s u) := by simp only [mem_eqSet,eq,sub_le_sub_iff_right]
+  change (_ ∧ _) ↔ (_ ∧ _)
+  rw [he]
   refine and_congr_right (fun hx => ?_)
   constructor
   · intro hzero
     have stay : G.Stays C x := hazard_closed (le_of_eq hzero)
-    exact Set.mem_singleton_iff.mpr (by
-      funext i
-      exact ((transition G x).congr_support (f := fun t => u t i) (g := fun _ => w i)
-        (fun t ht => by rw [fix t (stay t ht)])).trans ((transition G x).const _))
+    exact Set.mem_singleton_iff.mpr (stay.constant fix)
   intro hout
   have he : G.output u x = w := Set.mem_singleton_iff.mp hout
   have htop : V s (G.output u x) = b := by rw [he,B.level s (B.sub hs)]
   have hstay := (B.toPending.top_iff (B.sub hs) hx).mp htop
   exact hazard_zero (B.safe hs hx hstay).1
 
-theorem carries_zero (h : F.Birth C) (hs : s ∈ C) (hs₀ : s₀ ∈ C) (hg : 0 < g)
-    (gap : SeedGap G D η V C w u b g) :
+theorem carries_zero (h : F.Birth C) (hs : s ∈ C) (hs₀ : s₀ ∈ C) :
     (scheme D η C w u (V s₀) 0).Carries G C s (n s) := by
-  have B := h.1
-  have ok := ready B hs₀ B.inputs (Set.left_mem_Icc.mpr zero_le_one) hg gap
-  filter_upwards [ok.passes hs] with r tests hr
-  have iso := (ok.toCorrect.sound hr).isolated hs (tests hr)
-  have heq := shift_index (Device.continuous_score _ _ _) iso
-    (score_zero D η C w u (V s₀) hr (fun t ht => B.fixed t (B.sub ht)))
-  rw [Device.number,heq,selected h hs hs₀ hr,F.worth s (B.unsolved s (B.sub hs))]
+  filter_upwards with r hr
+  have eq := score_zero (s := s) D η C w u (V s₀) hr (fun t ht => h.1.fixed t (h.1.sub ht))
+  rw [Device.number,ind_sub_const eq,selected h hs hs₀ hr,F.worth s (h.1.unsolved s (h.1.sub hs))]
   exact le_rfl
 
 omit [∀ s i, Nonempty (A s i)] in
@@ -633,7 +582,7 @@ theorem carries_one (h : F.Birth C) (hs : s ∈ C) (hs₀ : s₀ ∈ C) (hg : 0 
   obtain ⟨M,hM,bd⟩ := (L z₀).bounded
   refine Scheme.move (F := L) (β := fun _ => w)
     (family_interpolate D η C w u (V s₀)) (fun z => (ok z).toCorrect) hs ?_
-    z₀ z₁ (carries_zero h hs hs₀ hg gap)
+    z₀ z₁ (carries_zero h hs hs₀)
   filter_upwards [Scheme.common_tests (ok z₀).valid hg hM] with r tests hr z
   exact tests hr (L z) rfl w le_rfl (ok z).toCorrect
     ((ok z).rates.high (ok z).toCorrect (ok z).sup bd) s hs

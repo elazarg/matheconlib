@@ -35,6 +35,22 @@ open Classical in
 def ind (g : Score A s) (T : Set (Mix A s)) : ℝ :=
   if h : ∃ O, Isolates g T O then degree (residual g) h.choose else 0
 
+/-- A common change of baseline for all of a player's actions leaves
+the entire projected response map, and hence every local index, unchanged. -/
+theorem ind_sub_const {f : Score A s} {w : I → ℝ}
+    (h : ∀ x i d, g x i d = f x i d - w i) (T : Set (Mix A s)) :
+    ind g T = ind f T := by
+  have hn : nash g = nash f := by
+    funext x i
+    exact project_eq_of_sub_const (c := w i) fun d => by simp [Pi.add_apply,h,add_sub_assoc]
+  have he : eqSet g = eqSet f := by ext x; rw [← nash_iff,← nash_iff,hn]
+  have ho : Isolates g T = Isolates f T := by
+    funext O
+    exact propext ⟨fun h => ⟨h.opened,h.bounded,h.inside,he ▸ h.exclude⟩,
+      fun h => ⟨h.opened,h.bounded,h.inside,he.symm ▸ h.exclude⟩⟩
+  unfold ind residual
+  rw [hn,ho]
+
 private theorem degree_empty {n : ℕ} (f : Vec n → Vec n) : degree f ∅ = 0 := by
   have h := additivity f ∅ ∅ ∅ isOpen_empty Bornology.isBounded_empty (by simp)
     isOpen_empty isOpen_empty subset_rfl subset_rfl (Set.disjoint_empty _) (by simp)
@@ -146,31 +162,57 @@ theorem Isolates.avoids (ho : Isolates g T O) (z : Space A s) (hz : z ∈ fronti
 variable {P : Type} [TopologicalSpace P] {G : P → Score A s}
     {B : P → Set (Mix A s)}
 
-theorem ind_locally_constant (hg : Continuous (fun q : P × Mix A s => G q.1 q.2))
-    (hsub : ∀ p, B p ⊆ eqSet (G p))
-    (hs : IsClosed {q : P × Mix A s | q.2 ∈ B q.1})
-    (hd : IsClosed {q : P × Mix A s | q.2 ∈ eqSet (G q.1) \ B q.1}) (p : P) :
-    ∀ᶠ q in 𝓝 p, ind (G q) (B q) = ind (G p) (B p) := by
+omit [Fintype I] in
+theorem equilibrium_graph {F : P → Score A s} (hc : Continuous (fun q : P × Mix A s => F q.1 q.2)) :
+    IsClosed {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} := by
+  simp_rw [← nash_iff]
+  exact isClosed_eq (continuous_nash (g := fun q : P × Mix A s => F q.1)
+    continuous_snd hc) continuous_snd
+
+/-- Classify equilibria at a single parameter. If each classification persists
+locally on the equilibrium graph, the same isolating open set works for all
+nearby admissible parameters. The admissible set need not be connected. -/
+theorem ind_local (hg : Continuous (fun q : P × Mix A s => G q.1 q.2))
+    (hsub : ∀ p, B p ⊆ eqSet (G p)) {E : P → Prop} {p : P} (hp : E p)
+    (he : ∀ x ∈ eqSet (G p), ∀ᶠ q : P × Mix A s in 𝓝 (p,x),
+      E q.1 → q.2 ∈ eqSet (G q.1) → (q.2 ∈ B q.1 ↔ x ∈ B p)) :
+    Isolated (G p) (B p) ∧ ∀ᶠ q in 𝓝 p, E q → ind (G q) (B q) = ind (G p) (B p) := by
   have slice (p : P) : Continuous (G p) :=
     hg.comp (continuous_const.prodMk continuous_id)
-  have iso : Isolated (G p) (B p) :=
-    ⟨hsub p, hs.preimage (continuous_const.prodMk continuous_id),
-      hd.preimage (continuous_const.prodMk continuous_id)⟩
+  have iso : Isolated (G p) (B p) := by
+    have closed := isClosed_iff_nhds.mp (isClosed_eqSet (slice p))
+    have local_eq (x) (hx : x ∈ eqSet (G p)) :=
+      (continuous_const.prodMk continuous_id : Continuous (fun y => (p,y))).continuousAt.eventually
+        (he x hx)
+    refine ⟨hsub p, isClosed_iff_nhds.mpr fun x hx => ?_, isClosed_iff_nhds.mpr fun x hx => ?_⟩
+    · have h := closed x (fun U hu => (hx U hu).mono (Set.inter_subset_inter_right _ (hsub p)))
+      obtain ⟨y, hy, hy'⟩ := hx _ (local_eq x h)
+      exact (hy hp (hsub _ hy')).mp hy'
+    · have h := closed x (fun U hu =>
+        (hx U hu).mono (Set.inter_subset_inter_right _ Set.sdiff_subset))
+      obtain ⟨y, hy, hy'⟩ := hx _ (local_eq x h)
+      exact ⟨h, fun hn => hy'.2 ((hy hp hy'.1).mpr hn)⟩
+  refine ⟨iso, ?_⟩
   obtain ⟨O, ho⟩ := exists_isolates iso
-  let bad : Set (P × Mix A s) :=
-    ({q | q.2 ∈ B q.1} ∩ (fun q => embed q.2) ⁻¹' Oᶜ) ∪
-    ({q | q.2 ∈ eqSet (G q.1) \ B q.1} ∩ (fun q => embed q.2) ⁻¹' closure O)
-  have cb : IsClosed bad := (hs.inter (ho.opened.isClosed_compl.preimage
-    (continuous_embed.comp continuous_snd))).union (hd.inter (isClosed_closure.preimage
-      (continuous_embed.comp continuous_snd)))
-  have good : ∀ᶠ q in 𝓝 p, ∀ x ∈ (Set.univ : Set (Mix A s)), (q,x) ∉ bad := by
+  have good : ∀ᶠ q in 𝓝 p, ∀ x ∈ (Set.univ : Set (Mix A s)), E q → x ∈ eqSet (G q) →
+      (x ∈ B q → embed x ∈ O) ∧ (embed x ∈ closure O → x ∈ B q) := by
     refine isCompact_univ.eventually_forall_of_forall_eventually
-      (P := fun q x => (q,x) ∉ bad) ?_
+      (P := fun q x => E q → x ∈ eqSet (G q) →
+        (x ∈ B q → embed x ∈ O) ∧ (embed x ∈ closure O → x ∈ B q)) ?_
     intro x _
-    refine cb.isOpen_compl.mem_nhds ?_
-    rintro (⟨hx, hno⟩ | ⟨⟨hx, hn⟩, hcl⟩)
-    · exact hno (ho.inside x hx)
-    · exact hn (ho.exclude x hx hcl)
+    by_cases hx : x ∈ eqSet (G p)
+    · have ct := (continuous_embed.comp continuous_snd).tendsto (p,x)
+      by_cases h : x ∈ B p
+      · filter_upwards [he x hx, ct.eventually (ho.opened.mem_nhds (ho.inside x h))]
+          with q hq hq' hE hX
+        exact ⟨fun _ => hq', fun _ => (hq hE hX).mpr h⟩
+      · filter_upwards [he x hx, ct.eventually (isClosed_closure.isOpen_compl.mem_nhds
+          (show embed x ∈ (closure O)ᶜ from fun hh => h (ho.exclude x hx hh)))]
+          with q hq hq' hE hX
+        exact ⟨fun hb => (h ((hq hE hX).mp hb)).elim, fun hh => (hq' hh).elim⟩
+    · filter_upwards [(equilibrium_graph hg).isOpen_compl.mem_nhds
+        (show (p,x) ∈ _ from hx)] with q hq
+      exact fun _ h => (hq h).elim
   have hb := bounded_box.subset ho.bounded
   have hK : IsCompact (Set.Icc (0 : ℝ) 1 ×ˢ frontier O) :=
     isCompact_Icc.prod (MathEconLib.Brouwer.isCompact_frontier_of_isBounded hb)
@@ -187,38 +229,40 @@ theorem ind_locally_constant (hg : Continuous (fun q : P × Mix A s => G q.1 q.2
       (P := fun q w => H q w.1 w.2 ≠ 0) ?_
     intro w hw
     exact hc.continuousAt.eventually_ne (by simpa [H] using ho.avoids _ hw.2)
-  filter_upwards [good, stay] with q hq hstay
-  have hq' : Isolates (G q) (B q) O := by
-    refine ⟨ho.opened, ho.bounded, fun x hx => ?_, fun x hx hcl => ?_⟩
-    · by_contra hn
-      exact hq x (Set.mem_univ _) (Or.inl ⟨hx, hn⟩)
-    · by_contra hn
-      exact hq x (Set.mem_univ _) (Or.inr ⟨⟨hx, hn⟩, hcl⟩)
+  filter_upwards [good, stay] with q hq hstay hE
+  have hq' : Isolates (G q) (B q) O :=
+    ⟨ho.opened, ho.bounded, fun x hx => (hq x (Set.mem_univ _) hE (hsub q hx)).1 hx,
+      fun x hx => (hq x (Set.mem_univ _) hE hx).2⟩
   rw [ind_eq (slice q) hq', ind_eq (slice p) ho]
   have eq := homotopy (H q) O ho.opened hb
     (hc.comp (continuous_const.prodMk continuous_id)).continuousOn
     (fun t ht z hz => hstay (t,z) ⟨ht,hz⟩)
   simpa only [H, zero_smul, add_zero, one_smul, add_sub_cancel] using eq.symm
 
-/-- Continuation for any connected parameter space, with a clopen
-partition of the graph of equilibria. No path or differentiability is required. -/
-theorem ind_constant [PreconnectedSpace P]
-    (hg : Continuous (fun q : P × Mix A s => G q.1 q.2))
-    (hsub : ∀ p, B p ⊆ eqSet (G p))
-    (hs : IsClosed {q : P × Mix A s | q.2 ∈ B q.1})
-    (hd : IsClosed {q : P × Mix A s | q.2 ∈ eqSet (G q.1) \ B q.1}) (p q : P) :
-    ind (G p) (B p) = ind (G q) (B q) :=
-  ((IsLocallyConstant.iff_eventually_eq (fun t => ind (G t) (B t))).2
-    (ind_locally_constant hg hsub hs hd)).apply_eq_of_preconnectedSpace p q
+/-- For a closed slice it suffices to rule out escape from the slice at its equilibria. -/
+theorem ind_slice {F : P → Score A s} {R : Set (Mix A s)} {p : P}
+    (hc : Continuous (fun q : P × Mix A s => F q.1 q.2))
+    (hr : IsClosed R) (he : ∀ x ∈ eqSet (F p) ∩ R, ∀ᶠ q : P × Mix A s in 𝓝 (p,x),
+      q.2 ∈ eqSet (F q.1) → q.2 ∈ R) :
+    Isolated (F p) (eqSet (F p) ∩ R) ∧
+    ∀ᶠ t in 𝓝 p, ind (F t) (eqSet (F t) ∩ R) = ind (F p) (eqSet (F p) ∩ R) := by
+  refine (ind_local (G := F) (B := fun t => eqSet (F t) ∩ R) hc (fun _ => Set.inter_subset_left)
+    (E := fun _ => True) (p := p) trivial ?_).imp id (fun hs => hs.mono fun _ ht => ht trivial)
+  intro x hx
+  by_cases hR : x ∈ R
+  · filter_upwards [he x ⟨hx,hR⟩] with q hq _ hq'
+    exact iff_of_true ⟨hq',hq hq'⟩ ⟨hx,hR⟩
+  filter_upwards [(continuous_snd.tendsto (p,x)).eventually (hr.isOpen_compl.mem_nhds hR)]
+    with q hq _ _
+  exact iff_of_false (fun h => hq h.2) (fun h => hR h.2)
 
 end MathEconLib.GameTheory.Stochastic.Index
 end
 
 open MathEconLib.BrouwerDegree
 
-/-! A rectangle on which the best-response sets are constant has index one.
-Linear interpolation to constant scores preserves the rectangle. Every equilibrium
-outside it admits an outside best response, a closed obstruction along the homotopy. -/
+/-! A rectangle has index one if every equilibrium of the game
+restricted to it strictly excludes all outside actions. -/
 noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Index
 open Filter Topology Discounted
@@ -242,146 +286,96 @@ theorem rectangle_closed (D : ∀ i, Finset (A s i)) : IsClosed (rectangle D) :=
   exact isClosed_iInter fun i => isClosed_iInter fun d => isClosed_iInter fun _ =>
     isClosed_le ((continuous_mass d).comp (continuous_apply i)) continuous_const
 
-theorem rectangle_complement {P : Type} [TopologicalSpace P] {F : P → Score A s}
+omit [Fintype I] [∀ s i, Nonempty (A s i)] in
+/-- A strictly inferior action stays unused at nearby equilibria. -/
+theorem eventually_rectangle [Finite I] {P : Type} [TopologicalSpace P]
+    {F : P → Score A s} {p : P} {x : Mix A s}
     (hc : Continuous (fun q : P × Mix A s => F q.1 q.2))
-    (hbest : ∀ p x, x ∈ rectangle D → ∀ i d, (∀ b, F p x i b ≤ F p x i d) → d ∈ D i) :
-    IsClosed {q : P × Mix A s | q.2 ∈ eqSet (F q.1) \ rectangle D} := by
-  have eq : {q : P × Mix A s | q.2 ∈ eqSet (F q.1) \ rectangle D} =
-      {q : P × Mix A s | nash (F q.1) q.2 = q.2} ∩
-        ⋃ i, ⋃ d ∉ D i, ⋂ b, {q : P × Mix A s | F q.1 q.2 i b ≤ F q.1 q.2 i d} := by
-    ext q
-    simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_iUnion, Set.mem_iInter, nash_iff]
-    constructor
-    · rintro ⟨hx, hn⟩
-      change ¬ ∀ i d, 0 < (q.2 i).mass d → d ∈ D i at hn
-      push Not at hn
-      obtain ⟨i,d,hd,hn⟩ := hn
-      exact ⟨hx, i,d,hn,hx i d hd⟩
-    rintro ⟨hx, i,d,hn,hd⟩
-    exact ⟨hx, fun hr => hn (hbest _ _ hr i d hd)⟩
-  rw [eq]
-  refine (isClosed_eq (continuous_nash (g := fun q : P × Mix A s => F q.1)
-    continuous_snd hc) continuous_snd).inter ?_
-  exact isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun d =>
-    isClosed_iUnion_of_finite fun _ => isClosed_iInter fun b =>
-      isClosed_le ((continuous_apply b).comp ((continuous_apply i).comp hc))
-        ((continuous_apply d).comp ((continuous_apply i).comp hc))
+    (h : ∀ i d, (∀ b, F p x i b ≤ F p x i d) → d ∈ D i) :
+    ∀ᶠ q : P × Mix A s in 𝓝 (p,x), q.2 ∈ eqSet (F q.1) → q.2 ∈ rectangle D := by
+  have stay : ∀ᶠ q : P × Mix A s in 𝓝 (p,x),
+      ∀ i d, (∀ b, F q.1 q.2 i b ≤ F q.1 q.2 i d) → d ∈ D i := by
+    refine eventually_all.mpr fun i => eventually_all.mpr fun d => ?_
+    by_cases hd : d ∈ D i
+    · exact Eventually.of_forall fun _ _ => hd
+    obtain ⟨b,hb⟩ := not_forall.mp (mt (h i d) hd)
+    have hi := (continuous_apply i).comp hc
+    filter_upwards [((continuous_apply d).comp hi).continuousAt.eventually_lt
+      ((continuous_apply b).comp hi).continuousAt (lt_of_not_ge hb)] with q hq hq'
+    exact (hq.not_ge (hq' b)).elim
+  exact stay.mono fun _ hq he i d hd => hq i d (he i d hd)
+
+/-- Best response inequalities with deviations restricted to the given action sets. -/
+def restricted (g : Score A s) (D : ∀ i, Finset (A s i)) (x : Mix A s) : Prop :=
+  ∀ i d, 0 < (x i).mass d → ∀ b ∈ D i, g x i b ≤ g x i d
+
+/-- Penalize only outside actions. The restricted game stays fixed. At the
+end every equilibrium is internal, so the original rectangle has total index one. -/
+theorem ind_rectangle (hg : Continuous g) (hne : ∀ i, (D i).Nonempty)
+    (strict : ∀ x ∈ rectangle D, restricted g D x →
+      ∀ i d, (∀ b ∈ D i, g x i b ≤ g x i d) → d ∈ D i) :
+    Isolated g (eqSet g ∩ rectangle D) ∧ ind g (eqSet g ∩ rectangle D) = 1 := by
+  classical
+  choose a ha using hne
+  let penalty (x : Mix A s) (i) (d : A s i) :=
+    if d ∈ D i then (0 : ℝ) else max (g x i d - g x i (a i)) 0 + 1
+  let F (t : ℝ) : Score A s := fun x i d => g x i d - max t 0 * penalty x i d
+  have hc : Continuous (fun q : ℝ × Mix A s => F q.1 q.2) := by
+    refine continuous_pi fun i => continuous_pi fun d => ?_
+    have hi := (continuous_apply i).comp (hg.comp (continuous_snd (X := ℝ)))
+    refine ((continuous_apply d).comp hi).sub ((continuous_fst.max continuous_const).mul ?_)
+    by_cases hd : d ∈ D i <;> simp only [penalty,hd,↓reduceIte]
+    · exact continuous_const
+    exact ((((continuous_apply d).comp hi).sub
+      ((continuous_apply (a i)).comp hi)).max continuous_const).add continuous_const
+  have same (t x i d) (hd : d ∈ D i) : F t x i d = g x i d := by simp [F,penalty,hd]
+  have keep (t : ℝ) := ind_slice (F := F) (p := t) hc (rectangle_closed D) (by
+    rintro x ⟨hx,hm⟩
+    refine eventually_rectangle (F := F) hc ?_
+    have hr : restricted g D x := fun i d hd b hb => by
+      rw [← same t x i b hb, ← same t x i d (hm i d hd)]
+      exact hx i d hd b
+    intro i d hd
+    apply strict x hm hr i d
+    intro b hb
+    rw [← same t x i b hb]
+    refine (hd b).trans (sub_le_self _ (mul_nonneg (le_max_right _ _) ?_))
+    unfold penalty
+    split <;> positivity)
+  have locally : IsLocallyConstant (fun t => ind (F t) (eqSet (F t) ∩ rectangle D)) :=
+    (IsLocallyConstant.iff_eventually_eq _).mpr fun t => (keep t).2
+  have last : eqSet (F 1) ⊆ rectangle D := by
+    intro x hx i d hd
+    by_contra hn
+    have h := hx i d hd (a i)
+    rw [same _ _ _ _ (ha i)] at h
+    simp only [F,penalty,hn,↓reduceIte,max_eq_left zero_le_one,one_mul] at h
+    linarith only [h,le_max_left (g x i d - g x i (a i)) 0]
+  have eq : F 0 = g := by funext x i d; simp [F]
+  rw [← eq]
+  refine ⟨(keep 0).1, (locally.apply_eq_of_preconnectedSpace 0 1).trans ?_⟩
+  rw [Set.inter_eq_self_of_subset_left last]
+  exact ind_all (hc.comp (continuous_const.prodMk continuous_id))
 
 theorem rectangle_index (hg : Continuous g) (hne : ∀ i, (D i).Nonempty)
     (hbest : ∀ x ∈ rectangle D, ∀ i d, d ∈ D i ↔ ∀ b, g x i b ≤ g x i d) :
     Isolated g (rectangle D) ∧ ind g (rectangle D) = 1 := by
-  classical
-  let P := Set.Icc (0 : ℝ) 1
-  let p₀ : P := ⟨0,⟨le_rfl,zero_le_one⟩⟩
-  let p₁ : P := ⟨1,⟨zero_le_one,le_rfl⟩⟩
-  let _ : PreconnectedSpace P := isPreconnected_iff_preconnectedSpace.mp isPreconnected_Icc
-  let k (i : I) (d : A s i) : ℝ := if d ∈ D i then 1 else 0
-  let F : P → Score A s := fun p x i d => (1-p.val) * g x i d + p.val * k i d
-  have hc : Continuous (fun q : P × Mix A s => F q.1 q.2) := by
-    have cp : Continuous (fun q : P × Mix A s => q.1.val) :=
-      continuous_subtype_val.comp continuous_fst
-    exact continuous_pi fun i => continuous_pi fun d =>
-      ((continuous_const.sub cp).mul ((continuous_apply d).comp
-        ((continuous_apply i).comp (hg.comp continuous_snd)))).add (cp.mul continuous_const)
-  have he (p : P) : rectangle D ⊆ eqSet (F p) := by
-    intro x hx i d hd b
-    have hd' := hx i d hd
-    exact add_le_add (mul_le_mul_of_nonneg_left ((hbest x hx i d).mp hd' b)
-      (sub_nonneg.mpr p.property.2)) (mul_le_mul_of_nonneg_left
-        (show k i b ≤ k i d by simp only [k, ite_eq_left hd']; split <;> norm_num) p.property.1)
-  have hclosed : IsClosed {q : P × Mix A s | q.2 ∈ eqSet (F q.1) \ rectangle D} := by
-    apply rectangle_complement hc
-    intro p x hx i d hd
-    by_contra hn
-    obtain ⟨b,hb⟩ := hne i
-    have lt : g x i d < g x i b := by
-      by_contra! h
-      exact hn ((hbest x hx i d).mpr (fun e => ((hbest x hx i b).mp hb e).trans h))
-    have bad := hd b
-    simp only [F, k, ite_eq_left hb, ite_eq_right hn, mul_one, mul_zero] at bad
-    rcases p.property.2.eq_or_lt with h | h
-    · rw [h] at bad
-      linarith
-    have hlt := mul_lt_mul_of_pos_left lt (sub_pos.mpr h)
-    linarith only [bad,hlt,p.property.1]
-  have atZero : F p₀ = g := by funext x i d; simp [F,p₀]
-  have atOne : eqSet (F p₁) = rectangle D := by
-    refine Set.Subset.antisymm ?_ (he _)
-    intro x hx i d hd
-    obtain ⟨b,hb⟩ := hne i
-    by_contra hn
-    have hh := hx i d hd b
-    norm_num [F,p₁,k,hb,hn] at hh
-  rw [← atZero]
-  refine ⟨⟨he _,rectangle_closed D, ?_⟩, ?_⟩
-  · have cp : Continuous (fun x : Mix A s => (p₀,x)) := continuous_const.prodMk continuous_id
-    exact hclosed.preimage cp
-  · rw [ind_constant (G := F) (B := fun _ => rectangle D) hc he
-      ((rectangle_closed D).preimage continuous_snd) hclosed p₀ p₁, ← atOne]
-    exact ind_all (hc.comp (continuous_const.prodMk continuous_id))
+  have sub : rectangle D ⊆ eqSet g := fun x hx i d hd => (hbest x hx i d).mp (hx i d hd)
+  rw [← Set.inter_eq_self_of_subset_right sub]
+  refine ind_rectangle hg hne fun x hx _ i d hd => (hbest x hx i d).mpr fun b => ?_
+  obtain ⟨a,ha⟩ := hne i
+  exact ((hbest x hx i a).mp ha b).trans (hd a ha)
 
 end MathEconLib.GameTheory.Stochastic.Index
 end
 
-/-! Local continuation on a closed slice. It suffices to exclude escape from
-the slice near its original equilibria, jointly in point and parameter. -/
+/-! Persistence under small perturbations. -/
 noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Index
 open Filter Topology Discounted
 
 variable {I S : Type} [Fintype I] {A : S → I → Type}
 variable [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)] {s : S}
-
-variable {P : Type} [TopologicalSpace P] {F : P → Score A s}
-    {R : Set (Mix A s)} {p : P}
-
-omit [Fintype I] in
-theorem equilibrium_graph (hc : Continuous (fun q : P × Mix A s => F q.1 q.2)) :
-    IsClosed {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} := by
-  simp_rw [← nash_iff]
-  exact isClosed_eq (continuous_nash (g := fun q : P × Mix A s => F q.1)
-    continuous_snd hc) continuous_snd
-
-theorem ind_slice (hc : Continuous (fun q : P × Mix A s => F q.1 q.2))
-    (hr : IsClosed R) (he : ∀ x ∈ eqSet (F p) ∩ R, ∀ᶠ q : P × Mix A s in 𝓝 (p,x),
-      q.2 ∈ eqSet (F q.1) → q.2 ∈ R) :
-    Isolated (F p) (eqSet (F p) ∩ R) ∧
-    ∀ᶠ t in 𝓝 p, ind (F t) (eqSet (F t) ∩ R) = ind (F p) (eqSet (F p) ∩ R) := by
-  let bad := {q : P × Mix A s | q.2 ∈ eqSet (F q.1) ∧ q.2 ∉ R}
-  have cg := equilibrium_graph hc
-  have hb : closure bad ⊆ {q : P × Mix A s | q.2 ∈ eqSet (F q.1)} :=
-    closure_minimal (fun _ hx => hx.1) cg
-  let Q := {t | ∀ x ∈ R, (t,x) ∉ closure bad}
-  have hq : Q ∈ 𝓝 p := by
-    refine hr.isCompact.eventually_forall_of_forall_eventually
-      (P := fun t x => (t,x) ∉ closure bad) ?_
-    intro x hx
-    refine isClosed_closure.isOpen_compl.mem_nhds ?_
-    intro hh
-    obtain ⟨q,hq,hq',hq''⟩ := mem_closure_iff_nhds.mp hh _ (he x ⟨hb hh,hx⟩)
-    exact hq'' (hq hq')
-  have hp := mem_of_mem_nhds hq
-  have cc : Continuous (fun q : Q × Mix A s => (q.1.val,q.2)) :=
-    (continuous_subtype_val.comp continuous_fst).prodMk continuous_snd
-  have hs : IsClosed {q : Q × Mix A s | q.2 ∈ eqSet (F q.1.val) ∩ R} :=
-    (cg.preimage cc).inter (hr.preimage continuous_snd)
-  have hd : IsClosed {q : Q × Mix A s |
-      q.2 ∈ eqSet (F q.1.val) \ (eqSet (F q.1.val) ∩ R)} := by
-    have eq : {q : Q × Mix A s | q.2 ∈ eqSet (F q.1.val) \ (eqSet (F q.1.val) ∩ R)} =
-        (fun q : Q × Mix A s => (q.1.val,q.2)) ⁻¹' closure bad := by
-      ext q
-      exact ⟨fun hx => subset_closure ⟨hx.1,fun hy => hx.2 ⟨hx.1,hy⟩⟩,
-        fun hx => ⟨hb hx,fun hy => q.1.property _ hy.2 hx⟩⟩
-    rw [eq]
-    exact isClosed_closure.preimage cc
-  have cp : Continuous (fun x : Mix A s => ((⟨p,hp⟩ : Q),x)) :=
-    continuous_const.prodMk continuous_id
-  refine ⟨⟨Set.inter_subset_left,hs.preimage cp,hd.preimage cp⟩,?_⟩
-  rw [← nhdsWithin_eq_nhds.mpr hq,nhdsWithin_eq_map_subtype_coe hp,eventually_map]
-  have hc' := hc.comp cc
-  simp only [Function.comp_def] at hc'
-  exact ind_locally_constant (G := fun t : Q => F t.val) (B := fun t => eqSet (F t.val) ∩ R)
-    hc' (fun _ => Set.inter_subset_left) hs hd ⟨p,hp⟩
 
 /-- A nonzero index supplies an equilibrium near the chosen set in each
 nearby game. The state and the perturbation can be chosen independently. -/

@@ -290,12 +290,17 @@ theorem isolate (hx : x ∈ (T p).Z G C s) (test : (T p).Tested G C s)
 
 variable {R : Device I S} {m : S → I → ℝ}
 
-theorem closed (R : Device I S) (G : Game A) (C : Finset S) (s : S) :
-    IsClosed (R.Z G C s) := by
+omit [∀ s i, Nonempty (A s i)] in
+theorem closed_zero (G : Game A) (C : Finset S) (s : S) :
+    IsClosed {x : Mix A s | hazard G C x = 0} := by
   have hc : Continuous (fun x : Mix A s => hazard G C x) := by
     simp only [hazard,transition_mean]
     exact continuous_joint_mean _
-  exact (isClosed_eqSet (R.continuous_score G s)).inter (isClosed_eq hc continuous_const)
+  exact isClosed_eq hc continuous_const
+
+theorem closed (R : Device I S) (G : Game A) (C : Finset S) (s : S) :
+    IsClosed (R.Z G C s) :=
+  (isClosed_eqSet (R.continuous_score G s)).inter (closed_zero G C s)
 
 theorem Sound.loss (h : R.Sound m η α C) (ht : R.Tested G C s) : R.Loss G C s := by
   let T : ℝ → Device I S := fun _ => R
@@ -330,95 +335,42 @@ theorem Sound.positive (h : R.Sound D.m η α C) (hs : s ∈ C)
 end Device
 end
 
-/-! Continuation of the zero-exit index. A change of class is permitted
-if equilibria near a parameter test the same way against its old class.
-The isolating neighborhood is local in the parameter. -/
+/-! For a fixed set of states, the zero-exit condition is a closed slice.
+It suffices to test the original game at each point of that slice. -/
 section
 namespace Device
 variable [∀ s i, Nonempty (A s i)]
 variable {P : Type} [MetricSpace P] {T : P → Device I S}
-variable {K : P → Finset S}
 
 /-- Equilibrium index of the profiles that stay inside. -/
 def number (R : Device I S) (G : Game A) (C : Finset S) (s : S) :=
   ind (R.score G s) (R.Z G C s)
 
-/-- Conditions for following one part of the equilibrium correspondence. -/
-structure Tracks (T : P → Device I S) (G : Game A) (K : P → Finset S) (s : S) : Prop where
-  cont : Varies T
-  stay : ∀ p, ∀ᶠ q in 𝓝 p, ∀ x ∈ eqSet ((T q).score G s),
-    hazard G (K q) x = 0 ↔ hazard G (K p) x = 0
-  localTest : ∀ p, ∀ x ∈ (T p).Z G (K p) s, ∀ᶠ v : P × Mix A s in 𝓝 (p,x),
-    v.2 ∈ eqSet ((T v.1).score G s) → hazard G (K p) v.2 = 0
+theorem Varies.number_slice (h : Varies T) {p : P}
+    (test : ∀ x ∈ (T p).Z G C s, ∀ᶠ v : P × Mix A s in 𝓝 (p, x),
+      v.2 ∈ eqSet ((T v.1).score G s) → hazard G C v.2 = 0) :
+    Isolated ((T p).score G s) ((T p).Z G C s) ∧
+      ∀ᶠ q in 𝓝 p, (T q).number G C s = (T p).number G C s := by
+  exact ind_slice (F := fun v => (T v).score G s)
+    ((h.comp continuous_fst).score G continuous_snd) (closed_zero G C s) test
 
-namespace Tracks
-variable (h : Tracks T G K s)
-include h
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem scores : Continuous (fun v : P × Mix A s => (T v.1).score G s v.2) :=
-  (h.cont.comp continuous_fst).score G continuous_snd
-
-theorem graph : IsClosed {v : P × Mix A s | v.2 ∈ eqSet ((T v.1).score G s)} := by
-  simp only [← nash_iff]
-  exact isClosed_eq (continuous_nash (g := fun v : P × Mix A s => (T v.1).score G s)
-    continuous_snd h.scores) continuous_snd
-
-theorem zeros : IsClosed {v : P × Mix A s | v.2 ∈ (T v.1).Z G (K v.1) s} := by
-  rw [← isOpen_compl_iff,isOpen_iff_mem_nhds]
-  rintro ⟨p,x⟩ hx
-  by_cases he : x ∈ eqSet ((T p).score G s)
-  · have hn : hazard G (K p) x ≠ 0 := fun h0 => hx ⟨he,h0⟩
-    have hc : Continuous (fun v : P × Mix A s => hazard G (K p) v.2) := by
-      simp only [hazard,transition_mean]
-      exact (continuous_joint_mean _).comp continuous_snd
-    filter_upwards [(continuous_fst.tendsto (p,x)).eventually (h.stay p),
-      (hc.tendsto (p,x)).eventually (isClosed_singleton.isOpen_compl.mem_nhds hn)]
-      with v hv ne
-    exact fun h0 => ne ((hv v.2 h0.1).mp h0.2)
-  exact mem_of_superset (h.graph.isOpen_compl.mem_nhds he) (fun _ hn hz => hn hz.1)
-
-theorem others : IsClosed {v : P × Mix A s |
-    v.2 ∈ eqSet ((T v.1).score G s) \ (T v.1).Z G (K v.1) s} := by
-  rw [← isOpen_compl_iff,isOpen_iff_mem_nhds]
-  rintro ⟨p,x⟩ hx
-  by_cases he : x ∈ eqSet ((T p).score G s)
-  · have hz : x ∈ (T p).Z G (K p) s := by_contra fun hn => hx ⟨he,hn⟩
-    filter_upwards [(continuous_fst.tendsto (p,x)).eventually (h.stay p),
-      h.localTest p x hz] with v hv ht
-    exact fun b => b.2 ⟨b.1,(hv v.2 b.1).mpr (ht b.1)⟩
-  exact mem_of_superset (h.graph.isOpen_compl.mem_nhds he) (fun _ hn hz => hn hz.1)
-
-theorem locally (p : P) :
-    ∀ᶠ q in 𝓝 p, (T q).number G (K q) s = (T p).number G (K p) s :=
-  ind_locally_constant (G := fun v => (T v).score G s)
-    (B := fun v => (T v).Z G (K v) s) h.scores (fun _ => Set.inter_subset_left) h.zeros h.others p
-
-theorem constant [PreconnectedSpace P] (p q : P) :
-    (T p).number G (K p) s = (T q).number G (K q) s :=
-  ind_constant (G := fun v => (T v).score G s)
-    (B := fun v => (T v).Z G (K v) s) h.scores (fun _ => Set.inter_subset_left) h.zeros h.others p q
-
-end Tracks
-
-theorem Varies.tracks {β : P → I → ℝ} (h : Varies T)
+theorem Varies.number_near {β : P → I → ℝ} (h : Varies T)
     (hs : s ∈ C) (ok : ∀ p, (T p).Sound D.m η (β p) C)
-    (ht : ∀ p, (T p).Tested G C s) : Tracks T G (fun _ => C) s := by
-  refine ⟨h,fun _ => Eventually.of_forall fun _ _ _ => Iff.rfl,?_⟩
-  intro p x hx
+    {p : P} (ht : (T p).Tested G C s) :
+    Isolated ((T p).score G s) ((T p).Z G C s) ∧
+      ∀ᶠ q in 𝓝 p, (T q).number G C s = (T p).number G C s := by
+  apply h.number_slice
+  intro x hx
   have cf : ∀ a, Continuous (fun v : P × Mix A s => (T v.1).F G s v.2 a) :=
     fun a => (h.comp continuous_fst).corner G continuous_snd a
   have off : ∀ p x a, Esc G C s a = 0 → (T p).F G s x a = 0 := fun p => (ok p).off G
-  filter_upwards [isolate h cf off hx (ht p) rfl] with v hv
+  filter_upwards [isolate h cf off hx ht rfl] with v hv
   exact fun he => hv he ((ok v.1).positive hs he)
 
-theorem Sound.isolated {R : Device I S} (h : R.Sound D.m η α C)
-    (hs : s ∈ C) (ht : R.Tested G C s) :
-    Isolated (R.score G s) (R.Z G C s) := by
-  have tr : Tracks (fun _ : ℝ => R) G (fun _ => C) s :=
-    (varies_const R).tracks (β := fun _ => α) hs (fun _ => h) (fun _ => ht)
-  exact ⟨Set.inter_subset_left,R.closed _ _ _,tr.others.preimage
-    ((continuous_const (y := (0 : ℝ))).prodMk continuous_id)⟩
+theorem Varies.number_lc {β : P → I → ℝ} (h : Varies T)
+    (hs : s ∈ C) (ok : ∀ p, (T p).Sound D.m η (β p) C)
+    (ht : ∀ p, (T p).Tested G C s) : IsLocallyConstant (fun p => (T p).number G C s) :=
+  (IsLocallyConstant.iff_eventually_eq _).mpr fun p => (h.number_near hs ok (ht p)).2
 
 end Device
 end

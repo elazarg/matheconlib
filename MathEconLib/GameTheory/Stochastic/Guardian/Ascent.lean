@@ -118,11 +118,7 @@ theorem ascent : ∃ β, Arrival D η W β C J := by
   obtain ⟨s,hs⟩ := P.ne
   obtain ⟨F,start⟩ := P.fixed
   let Q (_ : ℝ) (β : I → ℝ) := Fixed D η U α C J F β
-  let T (_ : ℝ) (β : I → ℝ) := Arrival D η W β C J
-  suffices hh : ∃ β, R.Common C b β ∧ T b β by
-    obtain ⟨β,_,h⟩ := hh
-    exact ⟨β,h⟩
-  refine (R.ascent (Q := Q) (T := T) P.ne P.active (P.initial R) P.shared start ?_ ?_).2
+  refine R.ascent (Q := Q) P.ne P.active (P.initial R) P.shared start ?_ ?_
   · intro r hr β h q
     change Fixed D η U α C J F β at q
     refine ⟨P.weak_region R hr.1 h q.closed,?_⟩
@@ -148,7 +144,7 @@ theorem ascent : ∃ β, Arrival D η W β C J := by
   have level : ∀ t ∈ C, Minima (W t) β ∧ ∀ v ∈ C, W t = W v := by
     simpa only [R.right] using (show ∀ t ∈ C, Minima (R.levels b t) β ∧
       ∀ v ∈ C, R.levels b t = R.levels b v from h)
-  refine ⟨P.toNetwork,fun t ht => (level t ht).2,?_,fun t ht => (level t ht).1,
+  refine ⟨β,P.toNetwork,fun t ht => (level t ht).2,?_,fun t ht => (level t ht).1,
     fun t ht M hM => (L.contact t ht M hM).has_allowed (D.floors.converges D.caps),?_⟩
   · intro t ht
     rw [Data.box_eq]

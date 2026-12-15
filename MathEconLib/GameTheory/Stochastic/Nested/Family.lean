@@ -320,7 +320,8 @@ theorem move {Y : Type} [MetricSpace Y] [PreconnectedSpace Y]
   apply hp.transfer
   filter_upwards [tests] with r ht
   intro hr
-  exact ((h.fixed hr).tracks (β := β) hs (fun y => (ok y).sound hr) (ht hr)).constant p q
+  exact ((h.fixed hr).number_lc (β := β) hs (fun y => (ok y).sound hr)
+    (ht hr)).apply_eq_of_preconnectedSpace p q
 
 end Scheme
 end
@@ -343,11 +344,11 @@ theorem cutoff (h : L.Correct D.m η α C) (hs : s ∈ C)
   let T (t : R) := L.game t t.property.1
   have ct : Device.Varies T :=
     (family_const L).varies continuous_subtype_val (fun t => t.property.1)
-  have hc := ct.tracks (β := fun _ => α) hs (fun t => h.sound t.property.1)
+  have hc := ct.number_lc (β := fun _ => α) hs (fun t => h.sound t.property.1)
     (fun t => test _ t.property t.property.1)
   have eq (t : ℝ) (ht : t ∈ R) :
       (L.game t ht.1).number G C s = (L.game r hr).number G C s :=
-    hc.constant ⟨t,ht⟩ ⟨r,hr,ha⟩
+    hc.apply_eq_of_preconnectedSpace ⟨t,ht⟩ ⟨r,hr,ha⟩
   have near : ∀ᶠ t : ℝ in 𝓝[>] 0, t ∈ R := Ioo_mem_nhdsGT (hr.trans ha)
   constructor
   · intro hn
@@ -366,10 +367,10 @@ theorem nearby (h : Family F) (hs : s ∈ C) (Z : Set Y) (hp : p ∈ Z)
       (F v).Carries G C s n ↔ n ≤ ((F v).game r hr).number G C s :=
     cutoff (ok v hv) hs (fun _ ht ht' => all ht ht' v hv) hr hra
   have tr := ((h.comp
-    (show Continuous (fun x : Z => x.val) from continuous_subtype_val)).fixed hr).tracks
+    (show Continuous (fun x : Z => x.val) from continuous_subtype_val)).fixed hr).number_lc
     (β := fun v : Z => β v) hs (fun v => (ok v v.property).sound hr)
     (fun v => all ⟨hr,hra⟩ hr v v.property)
-  have ev := tr.locally ⟨p,hp⟩
+  have ev := (IsLocallyConstant.iff_eventually_eq _).mp tr ⟨p,hp⟩
   have eq : ∀ᶠ v in 𝓝[Z] p, ((F v).game r hr).number G C s =
       ((F p).game r hr).number G C s := by
     rw [← map_nhds_subtype_val (x := (⟨p,hp⟩ : Z))]

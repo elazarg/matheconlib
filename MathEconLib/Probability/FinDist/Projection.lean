@@ -109,6 +109,18 @@ theorem law_eq_of_le {p q : Law T} (h : ∀ d, p.mass d ≤ q.mass d) : p = q :=
   rw [p.total, q.total] at hh
   exact lt_irrefl _ hh
 
+/-- Translating all coordinates by the same scalar preserves simplex projection.
+The two projected vectors are pointwise comparable and both have mass one. -/
+theorem project_eq_of_sub_const {v w : T → ℝ} {c : ℝ} (h : ∀ i, v i = w i - c) :
+    project v = project w := by
+  rcases le_total (threshold w) (c + threshold v) with le | le
+  · refine law_eq_of_le fun i => max_le_max le_rfl ?_
+    rw [h,sub_sub]
+    exact sub_le_sub_left le _
+  refine (law_eq_of_le fun i => max_le_max le_rfl ?_).symm
+  rw [h,sub_sub]
+  exact sub_le_sub_left le _
+
 theorem project_best (p : Law T) (g : T → ℝ) :
     project (p.mass + g) = p ↔ Best p g := by
   constructor

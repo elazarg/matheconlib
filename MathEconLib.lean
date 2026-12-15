@@ -117,6 +117,7 @@ public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Deg
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Degree
 public import MathEconLib.ForMathlib.Topology.BrouwerDegree.Heinz
 public import MathEconLib.ForMathlib.Topology.MetricSpace.CoverMax
+public import MathEconLib.ForMathlib.Topology.Order.ContinuousInduction
 public import MathEconLib.ForMathlib.Topology.UniformWitness
 public import MathEconLib.GameTheory.Equilibrium.Choice
 public import MathEconLib.GameTheory.Equilibrium.Problem

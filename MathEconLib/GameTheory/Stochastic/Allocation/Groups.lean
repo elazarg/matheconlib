@@ -25,118 +25,9 @@ open Filter Topology Discounted Index Occupation Morse
 open scoped Classical
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 
-/-! Local index contributions from a finite family of disjoint strict rectangles. -/
-section
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
-variable {G : Game A} {s : S} {D : G.Data}
-variable {η c a b : ℝ} {V : S → (I → ℝ) → ℝ} {u v : S → I → ℝ}
-variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
-variable {Q : Set (S → I → ℝ)}
-variable {M : ∀ i, Finset (A s i)} {J K : Finset (∀ i, Finset (A s i))}
-
-/-- All best responses on the rectangle are internal. -/
-def confines (G : Game A) (s : S) (M : ∀ i, Finset (A s i)) (u : S → I → ℝ) : Prop :=
-  ∀ x ∈ rectangle M, ∀ i d, (∀ b, G.ordinary s u x i b ≤ G.ordinary s u x i d) → d ∈ M i
-
-/-- The equilibrium group attached to this rectangle. -/
-def group (G : Game A) (s : S) (M : ∀ i, Finset (A s i)) (u : S → I → ℝ) :=
-  eqSet (G.ordinary s u) ∩ rectangle M
-
-/-- Union of a finite collection of equilibrium groups. -/
-def groups (G : Game A) (s : S) (J : Finset (∀ i, Finset (A s i))) (u : S → I → ℝ) :
-    Set (Mix A s) := {x | ∃ M ∈ J, x ∈ G.group s M u}
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem confines.eventually (h : G.confines s M u) :
-    ∀ᶠ v in 𝓝 u, G.confines s M v := by
-  let bad (i : I) (d : A s i) : Set ((S → I → ℝ) × Mix A s) :=
-    ⋂ b, {q | G.ordinary s q.1 q.2 i b ≤ G.ordinary s q.1 q.2 i d}
-  have closed (i : I) (d : A s i) : IsClosed (bad i d) := by
-    have hc := (continuous_apply i).comp (G.continuous_ordinary s)
-    exact isClosed_iInter fun b => isClosed_le ((continuous_apply b).comp hc)
-      ((continuous_apply d).comp hc)
-  let T := ⋃ i, ⋃ d ∉ M i, bad i d
-  have ht : IsClosed T := isClosed_iUnion_of_finite fun i => isClosed_iUnion_of_finite fun d =>
-    isClosed_iUnion_of_finite fun _ => closed i d
-  have he : ∀ᶠ v in 𝓝 u, ∀ x ∈ rectangle M, (v,x) ∉ T := by
-    refine (rectangle_closed M).isCompact.eventually_forall_of_forall_eventually
-      (P := fun v x => (v,x) ∉ T) ?_
-    intro x hx
-    refine ht.isOpen_compl.mem_nhds ?_
-    simp only [Set.mem_compl_iff,T,bad,Set.mem_iUnion,Set.mem_iInter,Set.mem_ofPred_eq]
-    exact fun ⟨i,d,hn,hd⟩ => hn (h _ hx i d hd)
-  filter_upwards [he] with v hv x hx i d hd
-  by_contra hn
-  apply hv x hx
-  simp only [T,bad,Set.mem_iUnion,Set.mem_iInter,Set.mem_ofPred_eq]
-  exact ⟨i,d,hn,hd⟩
-
-theorem piece_group (h : ∀ v ∈ Q, G.confines s M v) : G.Piece s Q (G.group s M) where
-  sub _ _ _ hx := hx.1
-  closed := by
-    intro P _ w hw _
-    have hc : Continuous (fun q : P × Mix A s => (w q.1,q.2)) :=
-      (hw.comp continuous_fst).prodMk continuous_snd
-    exact ((G.isClosed_ordinary s).preimage hc).inter ((rectangle_closed M).preimage continuous_snd)
-  other := by
-    intro P _ w hw hm
-    have hc : Continuous (fun q : P × Mix A s => (w q.1,q.2)) :=
-      (hw.comp continuous_fst).prodMk continuous_snd
-    have hg := (G.continuous_ordinary s).comp hc
-    simp only [Function.comp_def] at hg
-    have eq : {q : P × Mix A s | q.2 ∈ G.rest s (G.group s M) (w q.1)} =
-        {q : P × Mix A s | q.2 ∈ eqSet (G.ordinary s (w q.1)) \ rectangle M} := by
-      ext q
-      exact ⟨fun hx => ⟨hx.1,fun hy => hx.2 ⟨hx.1,hy⟩⟩,fun hx => ⟨hx.1,fun hy => hx.2 hy.2⟩⟩
-    rw [eq]
-    exact rectangle_complement (F := fun p => G.ordinary s (w p)) hg (fun p => h _ (hm p))
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem groups_empty (G : Game A) (s : S) : G.groups s ∅ = fun _ => ∅ := by
-  ext u x
-  simp [groups]
-
-omit [∀ s i, Nonempty (A s i)] in
-theorem groups_insert (G : Game A) (M : ∀ i, Finset (A s i)) (J : Finset (∀ i, Finset (A s i))) :
-    G.groups s (insert M J) = fun v => G.group s M v ∪ G.groups s J v := by
-  ext u x
-  simp [groups]
-
-theorem piece_groups (h : ∀ v ∈ Q, ∀ M ∈ J, G.confines s M v) :
-    G.Piece s Q (G.groups s J) := by
-  induction J using Finset.induction_on with
-  | empty => rw [groups_empty]; exact Piece.empty _ _ _
-  | @insert M J _ ih =>
-    rw [groups_insert]
-    exact (piece_group (fun _ hv => h _ hv _ (Finset.mem_insert_self M J))).union
-      (ih fun _ hv _ hm => h _ hv _ (Finset.mem_insert_of_mem hm))
-
-theorem groups_index (h : ∀ M ∈ J, G.confines s M u)
-    (hd : ∀ M ∈ J, ∀ N ∈ J, M ≠ N → Disjoint (rectangle M) (rectangle N))
-    (hi : ∀ M ∈ J, ind (G.ordinary s u) (G.group s M u) = 1) :
-    ind (G.ordinary s u) (G.groups s J u) = (J.card : ℝ) := by
-  induction J using Finset.induction_on with
-  | empty => rw [groups_empty,ind_empty (G.ordinary_continuous s u)]; simp
-  | @insert M J hm ih =>
-    have hM := Finset.mem_insert_self M J
-    have hJ : J ⊆ insert M J := Finset.subset_insert M J
-    have hc : ∀ v ∈ ({u} : Set _), ∀ N ∈ insert M J, G.confines s N v := by
-      rintro v rfl
-      exact h
-    have hs : u ∈ ({u} : Set _) := rfl
-    have h₁ := (piece_group (fun _ hv => hc _ hv _ hM)).isolated hs
-    have h₂ := (piece_groups (J := J) (fun _ hv _ hh => hc _ hv _ (hJ hh))).isolated hs
-    have dis : Disjoint (G.group s M u) (G.groups s J u) := by
-      refine Set.disjoint_left.mpr ?_
-      rintro x hx ⟨N,hN,hn⟩
-      exact Set.disjoint_left.mp (hd M hM N (hJ hN) (fun he => hm (he.symm ▸ hN))) hx.2 hn.2
-    rw [groups_insert,ind_union (G.ordinary_continuous s u) h₁ h₂ dis,hi M hM,
-      ih (fun _ hn => h _ (hJ hn)) (fun _ hn _ ho => hd _ (hJ hn) _ (hJ ho))
-        (fun _ hn => hi _ (hJ hn)),Finset.card_insert_of_notMem hm,Nat.cast_succ,add_comm]
-end
-
-/-! The two sides of a saddle get a constant non-top offset and the
-number of disjoint top rectangles directed to that side. -/
+/-! Compute the two indices at the saddle. Each rectangle can be assigned
+in advance to either branch. Only a pointwise check at the saddle is needed
+to transfer that count to the perturbed game. -/
 section
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)] [∀ s i, Nonempty (A s i)]
 variable {G : Game A} {s : S} {D : G.Data}
@@ -145,53 +36,99 @@ variable {U W : S → Set (I → ℝ)} {C L T : Set (I → ℝ)}
 variable {M : ∀ i, Finset (A s i)} {J K : Finset (∀ i, Finset (A s i))}
 variable {H R : Finset S} {w e : I → ℝ} {B : Block D η c V H R a w u}
 
+/-- Equilibria supported on the given action rectangle. -/
+def group (G : Game A) (s : S) (M : ∀ i, Finset (A s i)) (u : S → I → ℝ) :=
+  eqSet (G.ordinary s u) ∩ rectangle M
+
 namespace Block
 
-omit [∀ s i, Nonempty (A s i)] in
-theorem Rect.confined (h : B.Rect s e M) : G.confines s M u :=
-  fun x hx i d => (h.best x hx i d).mpr
-
-theorem Rect.one (h : B.Rect s e M) : ind (G.ordinary s u) (G.group s M u) = 1 := by
-  obtain ⟨hi,hv⟩ := rectangle_index (G.ordinary_continuous s u) h.ne h.best
-  rw [group, Set.inter_eq_self_of_subset_right hi.1,hv]
+/-- Count the equilibria strictly on side C together with the rectangles assigned to it. -/
+def assigned (G : Game A) (s : S) (K : Finset (∀ i, Finset (A s i)))
+    (u : S → I → ℝ) (C : Set (I → ℝ)) : Set (Mix A s) :=
+  {x | x ∈ eqSet (G.ordinary s u) ∧ (G.output u x ∈ C ∨ ∃ M ∈ K, x ∈ rectangle M)}
 
 omit [∀ s i, Nonempty (A s i)] in
-theorem Family.strict (h : B.Family s e J) :
-    ∀ x ∈ G.rest s (G.groups s J) u, V s (G.output u x) < a := by
-  intro x hx
-  have hh := B.land.potential.closed B.land.small.1.le B.land.small.2.le B.inputs hx.1
+theorem Family.below_of_not_top (h : B.Family s e J) {x : Mix A s}
+    (hx : x ∈ eqSet (G.ordinary s u)) (hn : ¬ ∃ M ∈ J, x ∈ rectangle M) :
+    G.output u x ∈ below (V s) (D.lo η s) (G.high s) a := by
+  have hh := B.land.potential.closed B.land.small.1.le B.land.small.2.le B.inputs hx
     B.height B.toPending.inputs_le
-  refine lt_of_le_of_ne hh.1 fun he => ?_
-  obtain ⟨M,hm,hx'⟩ := (h.2.2 x hx.1).mp he
-  exact hx.2 ⟨M,hm,hx.1,hx'⟩
+  exact ⟨D.box_eq η s ▸ B.inputs.output B.land.small.1.le hx,
+    lt_of_le_of_ne hh.1 (mt (h.2.2 x hx).mp hn)⟩
 
-theorem Family.neighborhood (h : B.Family s e J) :
-    ∃ Q : Set (S → I → ℝ), u ∈ Q ∧
-      (∀ᶠ v in 𝓝 u, D.Inputs η v → v ∈ Q) ∧
-      (∀ v ∈ Q, ∀ M ∈ J, G.confines s M v) ∧
-      (∀ v ∈ Q, ∀ M ∈ J, ind (G.ordinary s v) (G.group s M v) = 1) ∧
-      (∀ v ∈ Q, ∀ x ∈ G.rest s (G.groups s J) v, G.output v x ∈
-        below (V s) (D.lo η s) (G.high s) a) := by
-  let Z := {v | ∀ M ∈ J, G.confines s M v}
-  have hu : u ∈ Z := fun _ hm => (h.1 _ hm).confined
-  have hz : ∀ᶠ v in 𝓝 u, v ∈ Z :=
-    (eventually_all_finset J).mpr fun _ hm => (h.1 _ hm).confined.eventually
-  have hp := piece_groups (Q := Z) (J := J) (G := G) (s := s) (fun _ hv => hv)
-  have he : ∀ᶠ v in 𝓝 u, ∀ M ∈ J, v ∈ Z → ind (G.ordinary s v) (G.group s M v) = 1 := by
-    refine (eventually_all_finset J).mpr fun M hm => ?_
-    have ht := piece_group (Q := Z) (M := M) (G := G) (s := s) (fun _ hv => hv M hm)
-    filter_upwards [ht.stable hu] with v hv hv'
-    exact (hv hv').trans (h.1 _ hm).one
-  let Q := {v | v ∈ Z ∧ D.Inputs η v ∧ (∀ M ∈ J, ind (G.ordinary s v) (G.group s M v) = 1) ∧
-    ∀ x ∈ G.rest s (G.groups s J) v, V s (G.output v x) < a}
-  refine ⟨Q,⟨hu,B.inputs,fun M hm => (h.1 _ hm).one,h.strict⟩,?_,fun _ hv => hv.1,
-    fun _ hv => hv.2.2.1,fun v hv x hx => ?_⟩
-  · filter_upwards [hz,he,hp.compl.strict hu (B.land.potential.smooth s).continuous h.strict]
-      with v hv hi hl hw
-    exact ⟨hv,hw,fun M hm => hi M hm hv,hl hv⟩
-  exact ⟨D.box_eq η s ▸ hv.2.1.output B.land.small.1.le hx.1,hv.2.2.2 _ hx⟩
+/-- The count made at the saddle works whenever the perturbation realizes
+the assignment. There is no need to continue individual equilibria. -/
+theorem Family.stable (h : B.Family s e J)
+    (hc : C ∈ parts (below (V s) (D.lo η s) (G.high s) a)) (hk : K ⊆ J) :
+    Isolated (G.ordinary s u) (assigned G s K u C) ∧
+    ∀ᶠ v in 𝓝 u, D.Inputs η v →
+      (∀ M ∈ J, ∀ x ∈ G.group s M v, G.output v x ∈ C ↔ M ∈ K) →
+      G.allocation s v C = ind (G.ordinary s u) (assigned G s K u C) := by
+  let E (v) := D.Inputs η v ∧ ∀ M ∈ J, ∀ x ∈ G.group s M v, G.output v x ∈ C → M ∈ K
+  have hu : E u := by
+    refine ⟨B.inputs, fun M hm x hx hy => ?_⟩
+    exact ((part_subset hc hy).2.ne ((h.2.2 x hx.1).mpr ⟨M,hm,hx.2⟩)).elim
+  have tag {v M x} (hv : E v) (hm : M ∈ J) (hx : x ∈ G.group s M v) :
+      x ∈ assigned G s K v C ↔ M ∈ K := by
+    refine ⟨fun hy => ?_, fun hh => ⟨hx.1,Or.inr ⟨M,hh,hx.2⟩⟩⟩
+    rcases hy.2 with hy | ⟨N,hn,hy⟩
+    · exact hv.2 _ hm _ hx hy
+    by_contra hh
+    exact Set.disjoint_left.mp (h.2.1 M hm N (hk hn) (fun he => hh (he ▸ hn))) hx.2 hy
+  have keep : Isolated (G.ordinary s u) (assigned G s K u C) ∧
+      ∀ᶠ v in 𝓝 u, E v → ind (G.ordinary s v) (assigned G s K v C) =
+        ind (G.ordinary s u) (assigned G s K u C) := by
+    refine ind_local (G := G.ordinary s) (B := fun v => assigned G s K v C)
+      (G.continuous_ordinary s) (fun _ _ hx => hx.1) hu ?_
+    intro x hx
+    by_cases top : ∃ M ∈ J, x ∈ rectangle M
+    · obtain ⟨M,hm,hx'⟩ := top
+      filter_upwards [eventually_rectangle (F := G.ordinary s) (p := u) (x := x) (D := M)
+        (G.continuous_ordinary s) (fun i d => ((h.1 M hm).best _ hx' i d).mpr)] with q hq hv he
+      exact (tag hv hm ⟨he,hq he⟩).trans (tag hu hm ⟨hx,hx'⟩).symm
+    have closed : IsClosed {y | ∃ M ∈ K, y ∈ rectangle M} := by
+      rw [show {y | ∃ M ∈ K, y ∈ rectangle M} = ⋃ M ∈ K, rectangle M by ext; simp]
+      exact isClosed_biUnion_finset fun M _ => rectangle_closed M
+    have hn : ¬ ∃ M ∈ K, x ∈ rectangle M := fun ⟨M,hm,hy⟩ => top ⟨M,hk hm,hy⟩
+    filter_upwards [(continuous_snd.tendsto (u,x)).eventually (closed.isOpen_compl.mem_nhds hn),
+      (G.continuous_output s).continuousAt.eventually (eventually_mem_part_iff
+        (B.land.potential.smooth s).continuous hc (h.below_of_not_top hx top))] with q hq ho hv he
+    exact and_congr (iff_of_true he hx) (or_congr
+      (ho (D.box_eq η s ▸ hv.1.output B.land.small.1.le he)) (iff_of_false hq hn))
+  refine ⟨keep.1, ?_⟩
+  filter_upwards [keep.2] with v hv hi side
+  have eq : G.selected s v C = assigned G s K v C := by
+    ext x
+    exact ⟨fun hx => ⟨hx.1, Or.inl hx.2⟩, fun hx => ⟨hx.1, hx.2.elim id
+      (fun ⟨M,hm,hy⟩ => (side M (hk hm) x ⟨hx.1,hy⟩).mpr hm)⟩⟩
+  rw [allocation,eq]
+  exact hv ⟨hi, fun M hm x hx => (side M hm x hx).mp⟩
 
-/-- The non-top part splits by incoming label, while every top group counts once. -/
+/-- Add the unit indices of the assigned rectangles in the original game. -/
+theorem Family.count (h : B.Family s e J)
+    (hc : C ∈ parts (below (V s) (D.lo η s) (G.high s) a)) (hk : K ⊆ J) :
+    ind (G.ordinary s u) (assigned G s K u C) = G.allocation s u C + K.card := by
+  induction K using Finset.induction_on with
+  | empty => simp [assigned, allocation, selected]
+  | @insert M K hm ih =>
+    have hM := hk (Finset.mem_insert_self M K)
+    have hK : K ⊆ J := (Finset.subset_insert M K).trans hk
+    obtain ⟨iso,one⟩ := rectangle_index (G.ordinary_continuous s u) (h.1 M hM).ne (h.1 M hM).best
+    have eq : assigned G s (insert M K) u C = assigned G s K u C ∪ rectangle M := by
+      ext x
+      simp only [assigned, Set.mem_ofPred_eq, Finset.exists_mem_insert, Set.mem_union]
+      by_cases hx : x ∈ rectangle M
+      · simp [hx,iso.1 hx]
+      simp [hx]
+    have dis : Disjoint (assigned G s K u C) (rectangle M) := by
+      refine Set.disjoint_left.mpr fun x hx hy => ?_
+      rcases hx.2 with hz | ⟨N,hn,hz⟩
+      · exact (part_subset hc hz).2.ne ((h.2.2 _ hx.1).mpr ⟨M,hM,hy⟩)
+      exact Set.disjoint_left.mp (h.2.1 M hM N (hK hn) (fun he => hm (he ▸ hn))) hy hz
+    rw [eq, ind_union (G.ordinary_continuous s u) (h.stable hc hK).1 iso dis, ih hK, one,
+      Finset.card_insert_of_notMem hm, Nat.cast_succ, add_assoc]
+
+/-- The two branch counts exhaust the old component. -/
 theorem Family.allocated (h : B.Family s e J)
     (hc : C ∈ parts (below (V s) (D.lo η s) (G.high s) a))
     (hl : L ∈ parts (below (V s) (D.lo η s) (G.high s) a))
@@ -200,87 +137,55 @@ theorem Family.allocated (h : B.Family s e J)
       (∀ M ∈ J, ∀ x ∈ G.group s M v, G.output v x ∈ if M ∈ K then C else L) →
       G.allocation s v C = p + (K.card : ℝ) ∧
       G.allocation s v L = G.allocation s u (closure C ∪ closure L) - (p + (K.card : ℝ)) := by
-  obtain ⟨Q,hq,hn,hf,hi,ho⟩ := h.neighborhood
-  let W := G.rest s (G.groups s J)
-  let Y (C : Set (I → ℝ)) (v : S → I → ℝ) : Set (Mix A s) :=
-    W v ∩ (fun x : Mix A s => G.output v x) ⁻¹' C
-  have hp : G.Piece s Q W := (piece_groups hf).compl
-  have pc : G.Piece s Q (Y C) := hp.cut (B.land.potential.smooth s).continuous hc ho
-  have pl : G.Piece s Q (Y L) := hp.cut (B.land.potential.smooth s).continuous hl ho
-  have dis (v) : Disjoint (Y C v) (Y L v) :=
-    Set.disjoint_left.mpr fun _ hx hy => hne (part_eq_of_meet hc hl hx.2 hy.2)
-  have dg (v) (A : Set (I → ℝ)) (K) (hk : K ⊆ J) : Disjoint (Y A v) (G.groups s K v) := by
-    refine Set.disjoint_left.mpr ?_
-    rintro x hx ⟨M,hm,hx'⟩
-    exact hx.1.2 ⟨M,hk hm,hx'⟩
-  have pg (K) (hk : K ⊆ J) : G.Piece s Q (G.groups s K) :=
-    piece_groups (fun _ hv M hm => hf _ hv M (hk hm))
-  have sg (v) (hv : v ∈ Q) (K) (hk : K ⊆ J) :
-      ind (G.ordinary s v) (G.groups s K v) = (K.card : ℝ) :=
-    groups_index (fun M hm => hf _ hv M (hk hm))
-      (fun M hm N hn => h.2.1 M (hk hm) N (hk hn)) (fun M hm => hi _ hv M (hk hm))
-  have eq : G.selected s u (closure C ∪ closure L) = (Y C u ∪ Y L u) ∪ G.groups s J u := by
+  have eq : G.selected s u (closure C ∪ closure L) =
+      assigned G s J u C ∪ G.selected s u L := by
     ext x
     constructor
     · intro hx
-      by_cases hg : x ∈ G.groups s J u
-      · exact Or.inr hg
-      have hy : x ∈ W u := ⟨hx.1,hg⟩
-      rcases hx.2 with hc' | hl'
-      · exact Or.inl (Or.inl ⟨hy, part_mem_of_closure hc (ho _ hq x hy) hc'⟩)
-      exact Or.inl (Or.inr ⟨hy,part_mem_of_closure hl (ho _ hq x hy) hl'⟩)
-    rintro ((hx | hx) | ⟨M,hm,hx⟩)
-    · exact ⟨hx.1.1,Or.inl (subset_closure hx.2)⟩
-    · exact ⟨hx.1.1,Or.inr (subset_closure hx.2)⟩
-    have stay := ((h.1 M hm).play _ hx.2).1
-    have he : G.output u x = w := by
-      funext i
-      exact ((transition G x).congr_support (f := fun t => u t i) (g := fun _ => w i)
-        (fun t ht => by rw [B.fixed t (B.sub (stay t ht))])).trans ((transition G x).const _)
-    exact ⟨hx.1,Or.inl (he.symm ▸ hw)⟩
-  let p := ind (G.ordinary s u) (Y C u)
-  let q := ind (G.ordinary s u) (Y L u)
-  have total : G.allocation s u (closure C ∪ closure L) = p + q + (J.card : ℝ) := by
-    rw [allocation,eq,ind_union (G.ordinary_continuous s u) ((pc.union pl).isolated hq)
-      ((pg J subset_rfl).isolated hq) (Disjoint.union_left (dg _ C J subset_rfl)
-        (dg _ L J subset_rfl)),ind_union (G.ordinary_continuous s u)
-      (pc.isolated hq) (pl.isolated hq) (dis u),sg _ hq _ subset_rfl]
-  refine ⟨p,?_⟩
-  filter_upwards [hn,pc.stable hq,pl.stable hq] with v hv hpc hpl hv' K hk ht
-  have hm := hv hv'
+      by_cases ht : ∃ M ∈ J, x ∈ rectangle M
+      · exact Or.inl ⟨hx.1,Or.inr ht⟩
+      have hy := h.below_of_not_top hx.1 ht
+      exact hx.2.imp (fun hz => ⟨hx.1,Or.inl (part_mem_of_closure hc hy hz)⟩)
+        (fun hz => ⟨hx.1,part_mem_of_closure hl hy hz⟩)
+    rintro (⟨hx,hx' | ⟨M,hm,hx'⟩⟩ | hx)
+    · exact ⟨hx,Or.inl (subset_closure hx')⟩
+    · have he := ((h.1 M hm).play _ hx').1.constant (fun t ht => B.fixed t (B.sub ht))
+      exact ⟨hx,Or.inl (he.symm ▸ hw)⟩
+    exact ⟨hx.1,Or.inr (subset_closure hx.2)⟩
+  have dis : Disjoint (assigned G s J u C) (G.selected s u L) := by
+    refine Set.disjoint_left.mpr fun x hx hy => ?_
+    exact hx.2.elim (fun hz => hne (part_eq_of_meet hc hl hz hy.2))
+      (fun ht => (part_subset hl hy.2).2.ne ((h.2.2 _ hx.1).mpr ht))
+  have iso : Isolated (G.ordinary s u) (G.selected s u L) := by
+    simpa [assigned,selected] using (h.stable hl (Finset.empty_subset J)).1
+  have total : G.allocation s u (closure C ∪ closure L) =
+      G.allocation s u C + J.card + G.allocation s u L := by
+    rw [allocation,eq,ind_union (G.ordinary_continuous s u) (h.stable hc subset_rfl).1 iso dis,
+      h.count hc subset_rfl]
+    rfl
+  refine ⟨G.allocation s u C, ?_⟩
+  have side_count {T} (hp : T ∈ parts (below (V s) (D.lo η s) (G.high s) a)) :
+      ∀ᶠ v in 𝓝 u, ∀ K ⊆ J, D.Inputs η v →
+        (∀ M ∈ J, ∀ x ∈ G.group s M v, G.output v x ∈ T ↔ M ∈ K) →
+        G.allocation s v T = G.allocation s u T + K.card := by
+    refine eventually_all.mpr fun K => eventually_all.mpr fun hk => ?_
+    filter_upwards [(h.stable hp hk).2] with v hv hi hs
+    exact (hv hi hs).trans (h.count hp hk)
+  filter_upwards [side_count hc,side_count hl] with v hvc hvl hi K hk ht
   have side {M x} (hh : M ∈ J) (hx : x ∈ G.group s M v) :
       (G.output v x ∈ C ↔ M ∈ K) ∧ (G.output v x ∈ L ↔ M ∉ K) := by
     have hh' := ht _ hh _ hx
     by_cases hmk : M ∈ K
-    · simp [hmk] at hh' ⊢
-      exact ⟨hh',fun hh'' => hne (part_eq_of_meet hc hl hh' hh'')⟩
-    simp [hmk] at hh' ⊢
-    exact ⟨fun hh'' => hne (part_eq_of_meet hc hl hh'' hh'),hh'⟩
-  -- Separate the fixed part of the index from the moving rectangles.
-  have alloc (A : Set (I → ℝ)) (F) (hF : F ⊆ J) (pa : G.Piece s Q (Y A))
-      (hs : ∀ M ∈ J, ∀ x ∈ G.group s M v, G.output v x ∈ A ↔ M ∈ F) :
-      G.allocation s v A = ind (G.ordinary s v) (Y A v) + (F.card : ℝ) := by
-    have hg : G.selected s v A = Y A v ∪ G.groups s F v := by
-      ext x
-      constructor
-      · intro hx
-        by_cases hmem : x ∈ G.groups s J v
-        · obtain ⟨M,hh,hy⟩ := hmem
-          exact Or.inr ⟨M,(hs _ hh _ hy).mp hx.2,hy⟩
-        exact Or.inl ⟨⟨hx.1,hmem⟩,hx.2⟩
-      rintro (hx | ⟨M,hh,hy⟩)
-      · exact ⟨hx.1.1,hx.2⟩
-      exact ⟨hy.1,(hs _ (hF hh) _ hy).mpr hh⟩
-    rw [allocation,hg,ind_union (G.ordinary_continuous s v) (pa.isolated hm)
-      ((pg F hF).isolated hm) (dg _ A F hF),sg _ hm F hF]
-  rw [alloc C K hk pc (fun _ hh _ hx => (side hh hx).1),hpc hm,
-    alloc L (J \ K) Finset.sdiff_subset pl (fun M hh _ hx => by
-      simp only [Finset.mem_sdiff,hh,true_and]; exact (side hh hx).2),
-    hpl hm,total,Finset.card_sdiff_of_subset hk,Nat.cast_sub (Finset.card_le_card hk)]
-  change p + _ = _ ∧ q + _ = _
-  constructor
-  · rfl
-  · ring
+    · rw [ite_eq_left hmk] at hh'
+      exact ⟨iff_of_true hh' hmk,
+        iff_of_false (fun hy => hne (part_eq_of_meet hc hl hh' hy)) (not_not.mpr hmk)⟩
+    rw [ite_eq_right hmk] at hh'
+    exact ⟨iff_of_false (fun hy => hne (part_eq_of_meet hc hl hy hh')) hmk,iff_of_true hh' hmk⟩
+  refine ⟨hvc K hk hi (fun _ hh _ hx => (side hh hx).1), ?_⟩
+  rw [hvl (J \ K) Finset.sdiff_subset hi (fun M hh _ hx => by
+    simp only [Finset.mem_sdiff,hh,true_and]; exact (side hh hx).2),
+    total,Finset.card_sdiff_of_subset hk,Nat.cast_sub (Finset.card_le_card hk)]
+  ring
 
 end Block
 end

@@ -76,28 +76,19 @@ theorem part_interior (hv : Continuous V) (hb : ∀ i, lo i < hi i)
     ∃ z ∈ X, z ∈ U ∧ ∀ i, lo i < z i ∧ z i < hi i := by
   obtain ⟨W,hw,ho,hx'⟩ := mem_nhds_iff.mp hu
   obtain ⟨y,hy,hy'⟩ := mem_closure_iff_nhds.mp hx _ (ho.mem_nhds hx')
-  let m := fun i => (lo i + hi i)/2
-  let f (δ : ℝ) (i : I) := (1-δ) * y i + δ * m i
-  have hc : Continuous f := continuous_pi fun i => by unfold f; fun_prop
-  have ht : Tendsto f (𝓝[>] 0) (𝓝 y) := by
-    simpa [f] using (hc.tendsto 0).mono_left (nhdsWithin_le_nhds (s := Ioi 0))
-  have he : ∀ᶠ z in 𝓝 y, z ∈ Icc lo hi → z ∈ X :=
-    eventually_nhdsWithin_iff.mp (part_nhds hv h hy')
-  have hp : ∀ᶠ δ : ℝ in 𝓝[>] 0, 0 < δ ∧ δ < 1 :=
-    (show ∀ᶠ δ : ℝ in 𝓝[>] 0, 0 < δ from self_mem_nhdsWithin).and
-      (mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds zero_lt_one))
-  obtain ⟨δ,⟨hδ,hδ'⟩,hr,hr'⟩ :=
-    (hp.and (ht.eventually (he.and (ho.eventually_mem hy)))).exists
-  have hbox := (part_subset h hy').1
-  have hi' (i : I) : lo i < f δ i ∧ f δ i < hi i := by
-    have h₁ : lo i < m i := by unfold m; linarith only [hb i]
-    have h₂ : m i < hi i := by unfold m; linarith only [hb i]
-    have h₃ := (sub_pos.mpr hδ').le
-    unfold f
-    constructor
-    · linarith only [mul_le_mul_of_nonneg_left (hbox.1 i) h₃, mul_lt_mul_of_pos_left h₁ hδ]
-    · linarith only [mul_le_mul_of_nonneg_left (hbox.2 i) h₃, mul_lt_mul_of_pos_left h₂ hδ]
-  exact ⟨_,hr ⟨fun i => (hi' i).1.le,fun i => (hi' i).2.le⟩,hw hr',hi'⟩
+  -- The component is open relative to the box, whose interior is dense.
+  let R := univ.pi (fun i => Ioo (lo i) (hi i))
+  have hr : y ∈ closure R := by
+    unfold R
+    rw [closure_pi_set]
+    intro i _
+    dsimp only
+    rw [closure_Ioo (hb i).ne]
+    exact ⟨(part_subset h hy').1.1 i, (part_subset h hy').1.2 i⟩
+  have near := eventually_nhdsWithin_iff.mp (part_nhds hv h hy')
+  obtain ⟨z,⟨hz,mem⟩,inner⟩ := mem_closure_iff_nhds.mp hr _ (inter_mem (ho.mem_nhds hy) near)
+  have hz' (i) := inner i (mem_univ _)
+  exact ⟨z, mem ⟨fun i => (hz' i).1.le, fun i => (hz' i).2.le⟩, hw hz, hz'⟩
 
 theorem Minima.approx (hm : Minima X α) (hv : Continuous V)
     (hb : ∀ i, lo i < hi i) (h : X ∈ parts (below V lo hi a)) {k : I}
