@@ -6,6 +6,7 @@ Authors: Yannik Ole Schiffner
 module
 
 public import MathEconLib.Probability.FinDist.Law
+import Mathlib.Algebra.QuadraticDiscriminant
 
 /-!
 # Identifying one changed source in a tree of independent draws
@@ -60,13 +61,6 @@ def event : Tree I X → List X → Bool
   | .node _ _ _, [] => false
   | .node _ _ t, x :: xs => (t x).event xs
 
-/-- Select the first player to leave support, if any. An unsupported
-Nature move has zero mass under all unilateral deviations. -/
-def firstOff : Tree I X → List X → Option I
-  | .leaf _, _ | .node _ _ _, [] => none
-  | .node o μ t, x :: xs =>
-    if μ.mass x = 0 then o else (t x).firstOff xs
-
 /-- A necessary condition for reaching a path under a deviation by `i`. -/
 def possible : Tree I X → I → List X → Prop
   | .leaf _, _, _ => True
@@ -112,18 +106,16 @@ theorem expect_add (f g : List X → ℝ) :
   induction T generalizing τ f g with
   | leaf => rfl
   | node o μ t ih =>
-    simp only [expect, Law.mean, ← sum_add_distrib, ← mul_add]
-    exact sum_congr rfl fun x _ => congrArg (_ * ·)
-      (ih x _ (fun h => f (x :: h)) (fun h => g (x :: h)))
+    rw [expect, expect, expect, ← Law.add]
+    exact Law.congr_support _ fun x _ => ih x _ _ _
 
 theorem expect_mul (c : ℝ) (f : List X → ℝ) :
     T.expect i τ (fun h => c * f h) = c * T.expect i τ f := by
   induction T generalizing τ f with
   | leaf => rfl
   | node o μ t ih =>
-    simp only [expect, Law.mean, mul_sum]
-    refine sum_congr rfl fun x _ => ?_
-    rw [mul_left_comm c, ih x _ (fun h => f (x :: h))]
+    rw [expect, expect, ← Law.smul]
+    exact Law.congr_support _ fun x _ => ih x _ _
 
 theorem expect_sum (s : Finset I) (f : I → List X → ℝ) :
     T.expect i τ (fun h => ∑ j ∈ s, f j h) = ∑ j ∈ s, T.expect i τ (f j) := by
@@ -137,203 +129,143 @@ theorem expect_mono {f g : List X → ℝ} (h : ∀ xs, T.possible i xs → f xs
   | leaf b => exact h [] trivial
   | node o μ t ih =>
     rw [expect, expect]
-    refine sum_le_sum fun x _ => ?_
-    by_cases hz : (draw o μ i τ).mass x = 0
-    · simp [hz]
-    refine mul_le_mul_of_nonneg_left (ih x _ ?_) ((draw o μ i τ).pos x)
-    intro xs hxs
-    apply h
-    refine ⟨?_, hxs⟩
+    refine Law.mono_support _ fun x hx => ih x _ fun xs hxs => h _ ⟨?_, hxs⟩
     by_cases ho : o = some i
     · exact Or.inr ho
-    exact Or.inl (by simpa [draw, ho] using hz)
+    exact Or.inl (by simpa [draw, ho] using hx.ne')
 
-/-- The after/before likelihood factor, with a neutral zero-denominator convention. -/
-def ratio (μ : Law X) (z : X → ℝ) (x : X) : ℝ :=
-  if μ.mean z = 0 then 1 else z x / μ.mean z
+/-- Expected loss of an identification rule. -/
+def loss (T : Tree I X) (b : List X → I) (i : I) (ν : List X → Law X) : ℝ :=
+  T.expect i ν (fun xs => if T.event xs = true ∧ b xs ≠ i then 1 else 0)
 
-theorem ratio_mean (μ : Law X) (z : X → ℝ) : μ.mean (ratio μ z) = 1 := by
-  unfold ratio
-  by_cases hz : μ.mean z = 0
-  · simp only [hz, ↓reduceIte, Law.const]
-  simp only [ite_eq_right hz, div_eq_mul_inv]
-  change (∑ x, μ.mass x * (z x * (μ.mean z)⁻¹)) = 1
-  simp only [← mul_assoc, ← sum_mul]
-  exact mul_inv_cancel₀ hz
+theorem loss_nonneg (T : Tree I X) (b : List X → I) (i : I) (ν : List X → Law X) :
+    0 ≤ T.loss b i ν := by
+  refine (T.expect_const i ν 0).symm.le.trans (T.expect_mono i ν ?_)
+  intro xs _
+  split <;> norm_num
 
-/-- Multiply factors for a set of owners. Freeze at the first unsupported draw. -/
-def score : Tree I X → (Option I → Prop) → List X → ℝ
-  | .leaf _, _, _ | .node _ _ _, _, [] => 1
-  | .node o μ t, C, x :: xs =>
-    if μ.mass x = 0 then 1 else
-      (if C o then ratio μ (fun y => (t y).prob) x else 1) * (t x).score C xs
-
-omit [DecidableEq I] in
-theorem score_nonneg (C : Option I → Prop) (xs : List X) : 0 ≤ T.score C xs := by
-  induction T generalizing xs with
-  | leaf => exact zero_le_one
-  | node o μ t ih =>
-    cases xs with
-    | nil => exact zero_le_one
-    | cons x xs =>
-      rw [score]
-      split
-      · exact zero_le_one
-      refine mul_nonneg ?_ (ih x xs)
-      split
-      · unfold ratio
-        split
-        · exact zero_le_one
-        exact div_nonneg (prob_nonneg _) (prob_nonneg (node o μ t))
-      exact zero_le_one
-
-/-- Sequential conditioning works for any group of owners excluding `i`,
-including both a single rival and the coalition of all rivals with Nature. -/
-theorem score_mean (C : Option I → Prop) (hC : ¬ C (some i)) :
-    T.expect i τ (T.score C) = 1 := by
-  induction T generalizing τ with
-  | leaf => rfl
-  | node o μ t ih =>
-    rw [expect]
-    let r := ratio μ (fun y => (t y).prob)
-    calc
-      _ = (draw o μ i τ).mean (fun x => if C o then r x else 1) := by
-        refine sum_congr rfl fun x _ => ?_
-        by_cases hx : μ.mass x = 0
-        · by_cases ho : o = some i
-          · simp only [score, hx, ↓reduceIte, ho, ite_eq_right hC, expect_const]
-          simp [draw, ho, hx]
-        simp only [score, ite_eq_right hx, expect_mul, ih, mul_one]
-        rfl
-      _ = 1 := by
-        by_cases ho : C o
-        · have hne : o ≠ some i := fun e => hC (e ▸ ho)
-          simp only [ite_eq_left ho, draw, ite_eq_right hne]
-          exact ratio_mean _ _
-        simp only [ite_eq_right ho, Law.const]
-
-/-- An individual player's product. -/
-def own (j : I) := T.score (fun o => o = some j)
-
-/-- Product of all factors except `i`'s, including those of Nature. -/
-def rest := T.score (fun o => o ≠ some i)
-
-theorem rest_mean : T.expect i τ (T.rest i) = 1 :=
-  T.score_mean i τ _ (by simp)
-
-theorem own_mean {j : I} (hj : j ≠ i) : T.expect i τ (T.own j) = 1 :=
-  T.score_mean i τ _ (by simpa using Ne.symm hj)
-
-private theorem split_factor (o : Option I) (μ : Law X) (t : X → Tree I X)
-    {x : X} (hx : μ.mass x ≠ 0) (xs : List X) :
-    (node o μ t).rest i (x :: xs) * (node o μ t).own i (x :: xs) =
-      ratio μ (fun y => (t y).prob) x * ((t x).rest i xs * (t x).own i xs) := by
-  by_cases ho : o = some i <;>
-    simp [rest, own, score, hx, ho, mul_left_comm, mul_assoc]
-
-/-- On every possible event path, either the first unsupported draw
-identifies the deviator, or the two complementary products telescope.
-This also deals with `prob = 0` without dividing by the root probability. -/
-theorem telescope (xs : List X) (hp : T.possible i xs) (he : T.event xs = true)
-    (ho : T.firstOff xs ≠ some i) :
-    T.firstOff xs = none ∧ T.prob * (T.rest i xs * T.own i xs) = 1 := by
-  induction T generalizing xs with
-  | leaf b => change b = true at he; subst b; exact ⟨rfl, by simp [prob, own, rest, score]⟩
-  | node o μ t ih =>
-    cases xs with
-    | nil => exact False.elim hp
-    | cons x xs =>
-      rw [possible] at hp
-      rw [event] at he
-      by_cases hx : μ.mass x = 0
-      · exact (ho (by rw [firstOff, ite_eq_left hx]; exact hp.1.resolve_left (not_not.mpr hx))).elim
-      rw [firstOff, ite_eq_right hx] at ho ⊢
-      obtain ⟨hn, ht⟩ := ih x xs hp.2 he ho
-      refine ⟨hn, ?_⟩
-      have hchild : 0 < (t x).prob := lt_of_le_of_ne (prob_nonneg _) fun e => by
-        rw [← e, zero_mul] at ht
-        exact zero_ne_one ht
-      have hpar : 0 < μ.mean (fun y => (t y).prob) :=
-        sum_pos' (fun y _ => mul_nonneg (μ.pos y) (prob_nonneg _))
-          ⟨x, mem_univ _, mul_pos (lt_of_le_of_ne (μ.pos x) (Ne.symm hx)) hchild⟩
-      rw [prob, split_factor i o μ t hx, ← mul_assoc, ratio, ite_eq_right hpar.ne',
-        mul_div_cancel₀ _ hpar.ne']
-      exact ht
+/-- Give the owner the likelihood ratio for observing the event after this draw.
+At zero parent probability every supported child also has probability zero. -/
+def update (o : Option I) (w : I → ℝ) (p q : ℝ) (j : I) : ℝ :=
+  if o = some j ∧ p ≠ 0 then w j * (q / p) else w j
 
 variable [Fintype I] [Nonempty I]
 
-/-- Ties are settled by a fixed choice, independent of the deviation. -/
-def leader (xs : List X) : I :=
-  (exists_max_image univ (fun j => T.own j xs) univ_nonempty).choose
+/-- At the first unsupported draw, select its owner. Otherwise select an owner
+with maximal final weight. The same rule works for all deviation plans. -/
+def choose : Tree I X → (I → ℝ) → List X → I
+  | .leaf _, w, _ => (exists_max_image univ w univ_nonempty).choose
+  | .node _ _ _, _, [] => Classical.ofNonempty
+  | .node o μ t, w, x :: xs =>
+    if μ.mass x = 0 then o.getD Classical.ofNonempty
+    else (t x).choose (update o w (μ.mean fun y => (t y).prob) (t x).prob) xs
 
-omit [DecidableEq I] in
-theorem leader_max (xs : List X) : T.own i xs ≤ T.own (T.leader xs) xs :=
-  (exists_max_image univ (fun j => T.own j xs) univ_nonempty).choose_spec.2 i (mem_univ i)
+/-- If player i owns the draw, the likelihood update preserves p / wᵢ
+or drops it to zero. All rival weights remain fixed. On any other draw
+both terms keep their means. At a missed alarm the rivals have total
+weight at least wᵢ, so the leaf inequality follows from (c − wᵢ)² ≥ 0. -/
+theorem weighted (w : I → ℝ) (hw : ∀ j, 0 ≤ w j) (hp : 0 < T.prob → 0 < w i) (c : ℝ) :
+    2 * c * T.loss (T.choose w) i τ ≤
+      c ^ 2 * (T.prob / w i) + ∑ j ∈ univ.erase i, w j := by
+  induction T generalizing τ w with
+  | leaf b =>
+    unfold loss
+    rw [expect]
+    split
+    · next h =>
+        have hb : b = true := h.1
+        subst b
+        have pos := hp zero_lt_one
+        have hmax := (exists_max_image univ w univ_nonempty).choose_spec.2 i (mem_univ i)
+        have le := hmax.trans (single_le_sum (f := w) (fun j _ => hw j)
+          (mem_erase.mpr ⟨h.2, mem_univ _⟩))
+        refine le_trans ?_ (add_le_add_right le _)
+        rw [prob, ite_eq_left rfl, mul_one, mul_one_div, ← sub_le_iff_le_add, le_div_iff₀ pos]
+        linarith only [sq_nonneg (c - w i)]
+    · rw [mul_zero]
+      exact add_nonneg (mul_nonneg (sq_nonneg c) (div_nonneg (prob_nonneg _) (hw i)))
+        (sum_nonneg fun j _ => hw j)
+  | node o μ t ih =>
+    let p := μ.mean fun y => (t y).prob
+    let v := fun x => update o w p (t x).prob
+    have hp' : 0 ≤ p := μ.nonneg fun y => (t y).prob_nonneg
+    have parent (x) (hx : 0 < μ.mass x) (hq : 0 < (t x).prob) : 0 < p :=
+      sum_pos' (fun y _ => mul_nonneg (μ.pos y) (t y).prob_nonneg)
+        ⟨x, mem_univ _, mul_pos hx hq⟩
+    have step (x) (hx : 0 < μ.mass x) :
+        2 * c * (t x).loss ((node o μ t).choose w ∘ List.cons x) i (τ ∘ List.cons x) ≤
+          c ^ 2 * ((t x).prob / v x i) + ∑ j ∈ univ.erase i, v x j := by
+      have hv (j) : 0 ≤ v x j := by
+        unfold v update
+        split
+        · exact mul_nonneg (hw j) (div_nonneg (t x).prob_nonneg hp')
+        exact hw j
+      have pos (hq : 0 < (t x).prob) : 0 < v x i := by
+        have h := parent x hx hq
+        unfold v update
+        split
+        · exact mul_pos (hp h) (div_pos hq h)
+        exact hp h
+      have eq : (node o μ t).choose w ∘ List.cons x = (t x).choose (v x) :=
+        funext fun xs => by simp only [Function.comp_apply, choose, ite_eq_right hx.ne']; rfl
+      rw [eq]
+      exact ih x _ _ hv pos
+    rw [loss, expect, ← Law.smul]
+    by_cases ho : o = some i
+    · refine le_trans (?_ : _ ≤ (draw o μ i τ).mean (fun _ =>
+        c ^ 2 * (p / w i) + ∑ j ∈ univ.erase i, w j)) (Law.const _ _).le
+      apply Law.mono
+      intro x
+      rcases (μ.pos x).eq_or_lt with hx | hx
+      · simp only [choose, hx.symm, ↓reduceIte, ho, Option.getD_some, ne_eq, not_true_eq_false,
+          and_false, expect_const, mul_zero]
+        exact add_nonneg (mul_nonneg (sq_nonneg c) (div_nonneg hp' (hw i)))
+          (sum_nonneg fun j _ => hw j)
+      refine (step x hx).trans (add_le_add (mul_le_mul_of_nonneg_left ?_ (sq_nonneg c)) ?_)
+      · by_cases hq : (t x).prob = 0
+        · rw [hq, zero_div]
+          exact div_nonneg hp' (hw i)
+        have h := parent x hx (lt_of_le_of_ne (t x).prob_nonneg (Ne.symm hq))
+        have he : o = some i ∧ p ≠ 0 := ⟨ho,h.ne'⟩
+        unfold v update
+        rw [ite_eq_left he, mul_comm (w i), div_mul_eq_div_div, div_div_eq_mul_div,
+          mul_div_cancel_left₀ _ hq]
+      exact sum_le_sum fun j hj => by
+        have h : o ≠ some j := by simpa [ho] using Ne.symm (mem_erase.mp hj).1
+        simp [v,update,h]
+    rw [draw, ite_eq_right ho]
+    refine (μ.mono_support step).trans ?_
+    rw [Law.add, Law.smul, ← Law.sum _ _ (fun j x => v x j)]
+    simp only [v, update, ho, false_and, ↓reduceIte, Law.div, prob]
+    refine le_of_eq (congrArg (_ + ·) (sum_congr rfl fun j _ => ?_))
+    by_cases h : o = some j ∧ p ≠ 0
+    · simp only [ite_eq_left h, Law.smul, Law.div]
+      change w j * (p / p) = w j
+      rw [div_self h.2, mul_one]
+    simp only [ite_eq_right h, Law.const]
 
-/-- A deterministic rule on public histories, common to all deviations. -/
-def select (xs : List X) : I := (T.firstOff xs).getD (T.leader xs)
+/-- Start all players at equal weight. -/
+def select (xs : List X) : I := T.choose (fun _ => 1) xs
 
-/-- Indicator of the joint event of an event leaf and an incorrect selection. -/
+/-- Indicator of an event with a mistaken selection. -/
 def miss (xs : List X) : ℝ := if T.event xs = true ∧ T.select xs ≠ i then 1 else 0
 
-/-- Sum of the scores of the other possible sources. -/
-def rivals (xs : List X) := ∑ j ∈ univ.erase i, T.own j xs
-
-theorem rivals_mean : T.expect i τ (T.rivals i) = (Fintype.card I : ℝ) - 1 := by
-  unfold rivals
-  rw [expect_sum T i τ _ T.own]
-  have hcard : 1 ≤ Fintype.card I := Fintype.card_pos
-  calc
-    _ = ∑ _j ∈ univ.erase i, (1 : ℝ) :=
-      sum_congr rfl fun _ hj => T.own_mean i τ (mem_erase.mp hj).1
-    _ = _ := by
-      rw [sum_const, nsmul_eq_mul, mul_one, card_erase_of_mem (mem_univ i), card_univ,
-        Nat.cast_sub hcard, Nat.cast_one]
-
-/-- A quadratic version of Cauchy–Schwarz. The free scalar will be set
-to the error probability after averaging. -/
-private theorem quadratic {a b : ℝ} (ha : 0 ≤ a) (h : 1 ≤ a * b) (c : ℝ) :
-    2 * c ≤ c ^ 2 * a + b := by
-  have hap : 0 < a := lt_of_le_of_ne ha fun e => by
-    rw [← e, zero_mul] at h
-    exact not_le_of_gt zero_lt_one h
-  apply (mul_le_mul_iff_right₀ hap).mp
-  linarith only [sq_nonneg (c * a - 1), h]
-
-theorem miss_bound (c : ℝ) (xs : List X) (hp : T.possible i xs) :
-    2 * c * T.miss i xs ≤ c ^ 2 * T.rest i xs + T.prob * T.rivals i xs := by
-  have hrest : 0 ≤ T.rest i xs := T.score_nonneg _ _
-  have hown (j : I) : 0 ≤ T.own j xs := T.score_nonneg _ _
-  unfold miss
-  split
-  · next h =>
-      have ho : T.firstOff xs ≠ some i := fun e => h.2 (by simp [select, e])
-      obtain ⟨hn, ht⟩ := T.telescope i xs hp h.1 ho
-      have hne : T.leader xs ≠ i := by simpa [select, hn] using h.2
-      have hs : T.own i xs ≤ T.rivals i xs :=
-        (T.leader_max i xs).trans
-          (single_le_sum (f := fun j => T.own j xs) (fun j _ => hown j)
-            (mem_erase.mpr ⟨hne, mem_univ _⟩))
-      rw [mul_one]
-      apply quadratic hrest
-      rw [mul_left_comm, ← ht]
-      exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hs hrest) T.prob_nonneg
-  · rw [mul_zero]
-    exact add_nonneg (mul_nonneg (sq_nonneg _) hrest)
-      (mul_nonneg T.prob_nonneg (sum_nonneg fun j _ => hown j))
-
-/-- Finite-tree identification bound, including zero-probability events.
-The same selector works for every player and every unilateral deviation. -/
+/-- The discriminant of the weighted bound at equal initial weights is
+nonpositive, including when the event has probability zero. -/
 theorem identification :
     T.expect i τ (T.miss i) ≤ Real.sqrt (((Fintype.card I : ℝ) - 1) * T.prob) := by
-  let c := T.expect i τ (T.miss i)
-  have h := T.expect_mono i τ
-    (f := fun xs => 2 * c * T.miss i xs)
-    (g := fun xs => c ^ 2 * T.rest i xs + T.prob * T.rivals i xs)
-    (T.miss_bound i c)
-  rw [expect_add, expect_mul, expect_mul, expect_mul, rest_mean, rivals_mean] at h
+  let e := T.expect i τ (T.miss i)
+  have h : discrim T.prob (-2 * e) ((Fintype.card I : ℝ) - 1) ≤ 0 := by
+    apply discrim_le_zero
+    intro c
+    have b := T.weighted i τ (fun _ => 1) (fun _ => zero_le_one) (fun _ => zero_lt_one) c
+    rw [div_one, sum_const, nsmul_eq_mul, mul_one, card_erase_of_mem (mem_univ i), card_univ,
+      Nat.cast_sub Fintype.card_pos, Nat.cast_one] at b
+    change 2 * c * e ≤ _ at b
+    linarith only [b]
+  change e ≤ _
   apply Real.le_sqrt_of_sq_le
-  unfold c at h
+  unfold discrim at h
   linarith only [h]
 
 /-- One selector works simultaneously against all unilateral deviations. -/
@@ -495,21 +427,6 @@ theorem block_event (hread : ∀ j d, read j (emit j d) = d)
     · subst k; rw [Function.update_self]
     rw [Function.update_of_ne e]
     exact h k (by simp [e, hk])
-
-end Tree
-
-namespace Tree
-variable {I X : Type} [DecidableEq I] [Fintype X]
-
-/-- Expected loss of an identification rule. -/
-def loss (T : Tree I X) (b : List X → I) (i : I) (ν : List X → Law X) : ℝ :=
-  T.expect i ν (fun xs => if T.event xs = true ∧ b xs ≠ i then 1 else 0)
-
-theorem loss_nonneg (T : Tree I X) (b : List X → I) (i : I) (ν : List X → Law X) :
-    0 ≤ T.loss b i ν := by
-  refine (T.expect_const i ν 0).symm.le.trans (T.expect_mono i ν ?_)
-  intro xs _
-  split <;> norm_num
 
 end Tree
 

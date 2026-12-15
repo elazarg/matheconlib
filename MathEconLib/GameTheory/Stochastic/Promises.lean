@@ -20,7 +20,7 @@ open MathEconLib.Probability
 
 noncomputable section
 namespace MathEconLib.GameTheory.Stochastic.Game
-open Filter
+open Filter Finset Detection Discounted
 variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
 variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 
@@ -48,19 +48,11 @@ theorem Floor.le_target {G : Game A} {m : S → I → ℝ} (h : G.Floor m)
   dsimp [e] at hl hu
   linarith
 
-end MathEconLib.GameTheory.Stochastic.Game
-end
-
 /-! Composition of a public test through a simultaneous stage and its
 random successor. The selector can be chosen after the entire tree is built. -/
 
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic
-open Finset Detection Discounted
-
-namespace Game
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable (A : S → I → Type) [∀ s i, Fintype (A s i)]
+section
+variable (A)
 
 /-- Public observation of a state or a player's action. -/
 abbrev Symbol := S ⊕ (Σ s, Σ i, A s i)
@@ -128,16 +120,7 @@ theorem stage_tree (x : Mix A s) (T : Joint A s → S → Test A) :
   simp only [U, Tree.expect, Tree.draw, reduceCtorEq, ↓reduceIte,
     Tree.encode_mean, future, Tree.event, hs, forecast]
 
-end Game
-end MathEconLib.GameTheory.Stochastic
 end
-
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game
-open Filter Finset Detection Discounted
-
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 
 /-!
 The comparisons at the root of a finite test. A single prescribed profile
@@ -192,26 +175,29 @@ theorem Anchor.offer (h : G.Anchor s u e) : G.Offer s u e (.leaf false) := by
   simpa [Tree.loss, Tree.expect, Tree.event] using hu τ hd
 
 theorem Cap.stop {m : S → I → ℝ} (h : G.Cap m) {ξ : ℝ} (hξ : 0 < ξ)
-    (he : 0 ≤ e) (hw : ∀ i, |u i| ≤ G.B + 5)
-    (hm : ∀ i, m s i + ξ ≤ u i + e) :
+    (he : 0 ≤ e) (hw : ∀ i, u i ≤ G.B + 5)
+    (hm : ∀ i, min (m s i + ξ) G.B ≤ u i + e) :
     G.Offer s u e (.leaf true) := by
   intro b
-  obtain ⟨σ, ok⟩ := h s (b []) ξ hξ
-  refine ⟨σ, ?_⟩
-  filter_upwards [ok, eventually_gt_atTop 0] with n hn pn i
-  obtain ⟨hl, hu⟩ := abs_le.mp (hw i)
+  choose σ ok using fun j => h s j ξ hξ
+  refine ⟨σ (b []), ?_⟩
+  filter_upwards [eventually_all.mpr ok, eventually_gt_atTop 0] with n hn pn i
+  have hu := hw i
   constructor
-  · have hb := (abs_le.mp (avg_bound (G.stream_bound s σ i) pn)).1
+  · have hb := (abs_le.mp (avg_bound (G.stream_bound s (σ (b [])) i) pn)).1
     simp only [Tree.prob, ↓reduceIte, mul_one, penalty]
     linarith
   intro τ hd
   refine ⟨idle A s, ?_⟩
   by_cases eq : b [] = i
   · subst i
-    simpa [Tree.loss, Tree.expect, Tree.event] using (hn τ hd).trans (hm (b []))
-  · have hb := (abs_le.mp (avg_bound (G.stream_bound s τ i) pn)).2
+    have hb := (abs_le.mp (avg_bound (G.stream_bound s τ (b [])) pn)).2
+    simpa [Tree.loss, Tree.expect, Tree.event] using (le_min (hn (b []) τ hd) hb).trans (hm (b []))
+  · obtain ⟨hl,ub⟩ := abs_le.mp (avg_bound (G.stream_bound s (σ i) i) pn)
+    have low := hl.trans ((le_min (hn i _ fun _ _ => rfl) ub).trans (hm i))
+    have hb := (abs_le.mp (avg_bound (G.stream_bound s τ i) pn)).2
     simp [Tree.loss, Tree.expect, Tree.event, eq, penalty]
-    linarith
+    linarith only [low,hb]
 
 variable [Nonempty I]
 
@@ -241,8 +227,8 @@ theorem Offer.anchor (h : G.Offer s u e T) :
   linarith only [upper n hn i τ hd, ((pn N le_rfl).1 i).1]
 end
 
-/-! Composition lemma for continuation payoffs. Unsupported actions are
-punished from the actual successor state, including solved states. -/
+/-! Composition lemma for continuation payoffs. A child offer is supplied
+for every action vector, including those of probability zero. -/
 section
 variable (G : Game A) {s : S}
 
@@ -274,63 +260,14 @@ theorem future_eq (s : S) (ρ : Profile A) (i : I) (n : ℕ) :
 
 variable {G}
 
-omit [Fintype S] in
-theorem unsupported_owner (x : Mix A s) (a : Joint A s) (h : ¬ 0 < (joint x).mass a) :
-    ∃ k : I, ∀ i (y : Mix A s), (∀ j, j ≠ i → y j = x j) →
-      0 < (joint y).mass a → k = i := by
-  have hz : (joint x).mass a = 0 := le_antisymm (le_of_not_gt h) ((joint x).pos _)
-  obtain ⟨k, _, hk⟩ := prod_eq_zero_iff.mp hz
-  refine ⟨k, fun i y hy hp => ?_⟩
-  by_contra ne
-  exact hp.ne' (prod_eq_zero (mem_univ k) (by rw [hy k ne]; exact hk))
-
-/-- The upper comparison at a child is needed only for a player who could
-have reached the observed joint action unilaterally. -/
-theorem child_profiles {x : Mix A s} {a : Joint A s} {t : S} {w : I → ℝ}
-    {m : S → I → ℝ} {e ξ : ℝ} {T : Test A}
-    (cap : G.Cap m) (hξ : 0 < ξ)
-    (hon : 0 < (joint x).mass a → G.Offer t w e T)
-    (hoff : ¬ 0 < (joint x).mass a → ∀ i, m t i + ξ ≤ w i + e)
-    (b : Judge A) :
-    ∃ σ : Profile A, ∀ᶠ n : ℕ in atTop, ∀ i,
-      (0 < (joint x).mass a →
-        w i - e - G.penalty * T.prob ≤ avg (G.stream t σ i) n) ∧
-      ∀ y : Mix A s, (∀ j, j ≠ i → y j = x j) → 0 < (joint y).mass a →
-      ∀ τ, Deviation σ τ i → ∃ ν : Sampling A,
-          avg (G.stream t τ i) n ≤ w i + e + G.penalty * T.loss b i ν := by
-  by_cases ha : 0 < (joint x).mass a
-  · obtain ⟨σ, ok⟩ := hon ha b
-    refine ⟨σ, ?_⟩
-    filter_upwards [ok] with n hn i
-    exact ⟨fun _ => (hn i).1, fun _ _ _ => (hn i).2⟩
-  obtain ⟨k, hk⟩ := unsupported_owner x a ha
-  obtain ⟨σ, ok⟩ := cap t k ξ hξ
-  refine ⟨σ, ?_⟩
-  filter_upwards [ok] with n hn i
-  refine ⟨fun h => (ha h).elim, ?_⟩
-  intro y hy hp τ hd
-  have eq := hk i y hy hp
-  subst i
-  exact ⟨idle A t, (hn τ hd).trans ((hoff ha k).trans (le_add_of_nonneg_right
-    (mul_nonneg G.penalty_pos.le (T.loss_nonneg _ _ _))))⟩
-
-private theorem next_eventually {P : ℕ → Prop} (h : ∀ᶠ n : ℕ in atTop, P (n + 1)) :
-    ∀ᶠ n : ℕ in atTop, P n := by
-  obtain ⟨N, hN⟩ := eventually_atTop.mp h
-  filter_upwards [eventually_gt_atTop N] with n hn
-  cases n with
-  | zero => omega
-  | succ k => exact hN k (by omega)
-
 variable [∀ t i, Nonempty (A t i)]
 
 /-- A common test for all selector-dependent strategies. There is no
 dependence of the test on the precision lost on the first stage. -/
-theorem offer_join {x : Mix A s} {m : S → I → ℝ} (cap : G.Cap m)
+theorem offer_join {x : Mix A s}
     (W : Joint A s → S → I → ℝ) (Y : I → ℝ) (T : Joint A s → S → Test A)
     {e ξ : ℝ} (hξ : 0 < ξ)
-    (hon : ∀ a, 0 < (joint x).mass a → ∀ t, G.Offer t (W a t) e (T a t))
-    (hoff : ∀ a, ¬ 0 < (joint x).mass a → ∀ t i, m t i + ξ ≤ W a t i + e)
+    (hon : ∀ a t, G.Offer t (W a t) e (T a t))
     (hme : ∀ i, G.forecast x (fun a t => W a t i) = Y i)
     (hbest : ∀ i (d : A s i), G.forecast (Function.update x i (pointMass d))
       (fun a t => W a t i) ≤ Y i) :
@@ -339,11 +276,10 @@ theorem offer_join {x : Mix A s} {m : S → I → ℝ} (cap : G.Cap m)
   obtain ⟨R, hp, pick⟩ := G.stage_tree x T
   refine ⟨R, hp, fun b => ?_⟩
   obtain ⟨c, hc⟩ := pick b
-  choose F hF using fun a t => child_profiles (G := G) (x := x) (a := a)
-    (w := W a t) (T := T a t) (t := t) (e := e) cap hξ
-    (fun ha => hon a ha t) (fun ha => hoff a ha t) (c a t)
+  choose F hF using fun a t => hon a t (c a t)
   obtain ⟨σ, hσ, ht⟩ := assemble x F
-  refine ⟨σ, next_eventually ?_⟩
+  refine ⟨σ, ?_⟩
+  rw [← map_add_atTop_eq_nat 1, eventually_map]
   filter_upwards [eventually_all.mpr (fun a => eventually_all.mpr (hF a)),
     G.future_close hξ] with n hn close i
   constructor
@@ -356,33 +292,27 @@ theorem offer_join {x : Mix A s} {m : S → I → ℝ} (cap : G.Cap m)
         (g := fun a t => avg (G.stream t (after σ s a) i) n)
         (fun a ha t => by
           rw [ht, G.continuation_eq]
-          exact (hn a t i).1 ha)
+          exact (hn a t i).1)
       simpa only [forecast_sub, forecast_const, forecast_mul] using h
     linarith only [low, (abs_le.mp (close s σ i)).1]
   intro τ hd
   let y : Mix A s := fun j => τ j [] s
-  have hy : ∀ j, j ≠ i → y j = x j := by
-    intro j hj
-    unfold y
-    rw [hd j hj, hσ]
+  have hy : ∀ j, j ≠ i → y j = x j := fun j hj => by simp only [y, hd j hj, hσ]
   have next (a : Joint A s) (t : S) :
-      ∃ ν : Sampling A, 0 < (joint y).mass a →
-        avg (G.stream t (after τ s a) i) n ≤ W a t i + e +
+      ∃ ν : Sampling A, avg (G.stream t (after τ s a) i) n ≤ W a t i + e +
           G.penalty * (T a t).loss (c a t) i ν := by
-    by_cases ha : 0 < (joint y).mass a
-    · have hdev := dev_after hd s a
-      rw [ht] at hdev
-      obtain ⟨ρ, hρ, eq⟩ := G.continuation_dev (F a) hdev t
-      obtain ⟨ν, ok⟩ := (hn a t i).2 y hy ha ρ hρ
-      exact ⟨ν, fun _ => by rw [eq]; exact ok⟩
-    exact ⟨idle A s, fun h => (ha h).elim⟩
+    have hdev := dev_after hd s a
+    rw [ht] at hdev
+    obtain ⟨ρ, hρ, eq⟩ := G.continuation_dev (F a) hdev t
+    rw [eq]
+    exact (hn a t i).2 ρ hρ
   choose ν hν using next
   obtain ⟨μ, hμ⟩ := hc i y hy ν
   refine ⟨μ, ?_⟩
   have hu := G.forecast_mono y
     (f := fun a t => avg (G.stream t (after τ s a) i) n)
     (g := fun a t => W a t i + e + G.penalty * (T a t).loss (c a t) i (ν a t))
-    (fun a ha t => hν a t ha)
+    (fun a _ t => hν a t)
   rw [forecast_add, forecast_add, forecast_const, forecast_mul, ← hμ] at hu
   have bd : G.forecast y (fun a t => W a t i) ≤ Y i :=
     mixed_le i hy (f := fun a => (G.move s a).mean (fun t => W a t i)) (hbest i)
@@ -392,22 +322,14 @@ theorem offer_join {x : Mix A s} {m : S → I → ℝ} (cap : G.Cap m)
   linarith only [hu, bd, hc']
 end
 
-end MathEconLib.GameTheory.Stochastic.Game
-end
-
 /-!
 Cost of an initial payoff quote. The stop probability is charged under
 the prescription. The inductive invariant is the guarantee obtainable
 at every larger tolerance, which avoids recording accumulated errors at
 off-path histories.
 -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic
-open Filter Finset Detection Topology
-
-namespace Game
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
+section
+open Topology
 variable (G : Game A)
 
 /-- A quote at cost d permits a tree with probability at most d/δ
@@ -530,19 +452,11 @@ theorem cost_gap :
     exact ⟨hp, hl, hδ⟩
   exact h.exists
 
-end Game
-end MathEconLib.GameTheory.Stochastic
 end
-
 /-! The dynamic inequality for the cost. The next quote may depend on
 the entire public outcome. A common shift of all active quotes cancels
 from comparisons between supported actions. -/
-noncomputable section
-namespace MathEconLib.GameTheory.Stochastic.Game
-open Filter Finset Detection Discounted
 open scoped Classical
-variable {I S : Type} [Fintype I] [DecidableEq I] [Fintype S]
-variable {A : S → I → Type} [∀ s i, Fintype (A s i)]
 variable (G : Game A) {s : S}
 
 /-- A label meets the enlarged reward bounds at an unresolved state.
@@ -591,15 +505,14 @@ theorem supported_play {i : I} {d : A s i} {a : Joint A s} (ha : 0 < (play i x d
   change 0 < ∏ j, (x j).mass (a j) ↔ _
   rw [← mul_prod_erase _ _ (mem_univ i), he, mul_pos_iff_of_pos_right ha]
 
-/-- At unsupported outcomes use the cap less the full common allowance.
-The cap is needed only for the unique owner of an unsupported action
-reachable by a unilateral deviation. -/
-def shifted (m : S → I → ℝ) (η : ℝ) (x : Mix A s) (W : Joint A s → S → I → ℝ)
+/-- Unsupported outcomes trigger an alarm leaf. Clip the punishment guarantee
+at the payoff bound, then deduct the full allowance for an omitted action. -/
+def shifted (G : Game A) (m : S → I → ℝ) (η : ℝ) (x : Mix A s) (W : Joint A s → S → I → ℝ)
     (z : I → ℝ) (a : Joint A s) (t : S) (i : I) : ℝ :=
-  if 0 < (joint x).mass a then W a t i + z i else m t i - 7 * η
+  if 0 < (joint x).mass a then W a t i + z i else min (m t i) G.B - 7 * η
 
 theorem Feasible.shifted_mean (h : G.Feasible m η x W Y) (z : I → ℝ) (i : I) :
-    G.forecast x (fun a t => shifted m η x W z a t i) = (Y + z) i := by
+    G.forecast x (fun a t => G.shifted m η x W z a t i) = (Y + z) i := by
   rw [G.forecast_congr x (g := fun a t => W a t i + z i)
     (fun a ha _ => by simp [shifted, ha]), forecast_add, forecast_const, h.mean]
   rfl
@@ -607,17 +520,19 @@ theorem Feasible.shifted_mean (h : G.Feasible m η x W Y) (z : I → ℝ) (i : I
 theorem Feasible.shifted_best (h : G.Feasible m η x W Y)
     {z : I → ℝ} (hz : ∀ i, |z i| ≤ η) (i : I) (d : A s i) :
     G.forecast (Function.update x i (pointMass d))
-      (fun a t => shifted m η x W z a t i) ≤ (Y + z) i := by
+      (fun a t => G.shifted m η x W z a t i) ≤ (Y + z) i := by
   by_cases hd : 0 < (x i).mass d
   · rw [G.forecast_congr _ (g := fun a t => W a t i + z i)
         (fun a ha _ => by
           have hp := (supported_play (x := x) (i := i) (d := d) ha).2.mpr hd
           simp [shifted, hp]), forecast_add, forecast_const]
     exact (add_le_add_left (h.indiff i d hd).le _)
-  rw [G.forecast_congr _ (g := fun _ t => m t i - 7 * η)
-      (fun a ha _ => by
-        have hp := mt (supported_play (x := x) (i := i) (d := d) ha).2.mp hd
-        simp [shifted, hp]), forecast_sub, forecast_const]
+  refine le_trans (G.forecast_mono _ (g := fun _ t => m t i - 7 * η) ?_) ?_
+  · intro a ha t
+    have hp := mt (supported_play (x := x) (i := i) (d := d) ha).2.mp hd
+    simp only [shifted, ite_eq_right hp]
+    gcongr; exact min_le_left _ _
+  rw [forecast_sub, forecast_const]
   have hb : G.forecast (Function.update x i (pointMass d))
       (fun _ t => m t i) ≤ Y i + 6 * η :=
     h.omitted i d (le_antisymm (le_of_not_gt hd) ((x i).pos d))
@@ -644,9 +559,11 @@ theorem Label.offer {u : I → ℝ} (hu : G.Label m η s u) (cap : G.Cap m)
     cap.stop hξ (by positivity) ?_ ?_⟩
   · intro i
     rw [Pi.add_apply]
-    exact (abs_add_le _ _).trans (by linarith only [(hu.2 hs i).2, hz i, ltη])
+    refine (le_abs_self _).trans ((abs_add_le _ _).trans ?_)
+    linarith only [(hu.2 hs i).2, hz i, ltη]
   intro i
   rw [Pi.add_apply]
+  refine (min_le_left _ _).trans ?_
   linarith only [(hu.2 hs i).1, (abs_le.mp (hz i)).1, hδ, hη]
 
 variable [∀ t i, Nonempty (A t i)]
@@ -655,33 +572,39 @@ theorem Feasible.shifted_cost (h : G.Feasible m η x W Y) (cap : G.Cap m)
     G.cost η s (Y + z) ≤
       G.forecast x (fun a t => G.live (G.cost η) t (W a t + z)) := by
   let D := fun a t => G.live (G.cost η) t (W a t + z)
-  have pd (a t) : 0 ≤ D a t := G.live_nonneg (G.cost_nonneg η) _ _
   apply le_of_forall_pos_le_add
   intro r hr
   apply HasCost.bound
   have p : 0 ≤ G.forecast x D :=
-    Law.nonneg _ fun a => (G.move s a).nonneg (pd a)
+    Law.nonneg _ fun a => (G.move s a).nonneg fun _ => G.live_nonneg (G.cost_nonneg η) _ _
   refine ⟨add_nonneg p hr.le, ?_⟩
   intro δ hd lδ ξ hξ
   have hδ : 0 < δ := lt_trans (add_pos_of_nonneg_of_pos p hr) hd
-  let L := shifted m η x W z
-  have child (a : Joint A s) (t : S) : ∃ T : Test A, δ * T.prob ≤ D a t + r ∧
-      (0 < (joint x).mass a → G.Offer t (L a t) (δ + 7 * η + ξ / 2) T) := by
+  let L := G.shifted m η x W z
+  have child (a : Joint A s) (t : S) : ∃ T : Test A,
+      (0 < (joint x).mass a → δ * T.prob ≤ D a t + r) ∧
+      G.Offer t (L a t) (δ + 7 * η + ξ / 2) T := by
     by_cases ha : 0 < (joint x).mass a
     · obtain ⟨T, ht, ok⟩ := (h.label a ha t).offer cap hη ltη hz hδ lδ (half_pos hξ) hr
       have eq : L a t = W a t + z := by ext i; simp [L, shifted, ha]
-      exact ⟨T, ht, fun _ => eq.symm ▸ ok⟩
-    exact ⟨.leaf false, by simpa [Tree.prob] using add_nonneg (pd a t) hr.le,
-      fun hp => (ha hp).elim⟩
+      exact ⟨T, fun _ => ht, eq.symm ▸ ok⟩
+    refine ⟨.leaf true, fun hp => (ha hp).elim, cap.stop (half_pos hξ) (by positivity) ?_ ?_⟩
+    · intro i
+      simp only [L,shifted,ite_eq_right ha]
+      linarith only [min_le_right (m t i) G.B,hη]
+    intro i
+    simp only [L,shifted,ite_eq_right ha]
+    have le : min (m t i + ξ / 2) G.B ≤ min (m t i) G.B + ξ / 2 := by
+      rw [min_add]
+      exact min_le_min le_rfl (le_add_of_nonneg_right (half_pos hξ).le)
+    linarith only [hδ,le]
   choose T hT using child
-  obtain ⟨R, hp, ok⟩ := offer_join cap L (Y + z) T (half_pos hξ)
-    (fun a ha t => (hT a t).2 ha)
-    (fun a ha t i => by simp only [L, shifted, ite_eq_right ha]; linarith only [hδ])
-    (h.shifted_mean z) (h.shifted_best hz)
+  obtain ⟨R, hp, ok⟩ := offer_join L (Y + z) T (half_pos hξ)
+    (fun a t => (hT a t).2) (h.shifted_mean z) (h.shifted_best hz)
   refine ⟨R, ?_, ?_⟩
   · rw [hp, ← forecast_mul]
     have hb := G.forecast_mono x (f := fun a t => δ * (T a t).prob)
-      (g := fun a t => D a t + r) (fun a _ t => (hT a t).1)
+      (g := fun a t => D a t + r) (fun a ha t => (hT a t).1 ha)
     rw [forecast_add, forecast_const] at hb
     exact hb
   rwa [show δ + 7 * η + ξ = δ + 7 * η + ξ / 2 + ξ / 2 by ring]
