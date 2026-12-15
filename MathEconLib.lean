@@ -293,8 +293,6 @@ public import MathEconLib.Probability.FinDist.Projection
 public import MathEconLib.Probability.FinDist.Simplex
 public import MathEconLib.Probability.FinDist.StochasticDominance
 public import MathEconLib.Probability.Isolation
-public import MathEconLib.Probability.ProductLoss
-public import MathEconLib.Probability.RareGroups
 public import MathEconLib.RevealedPreference
 public import MathEconLib.RevealedPreference.Afriat
 public import MathEconLib.RevealedPreference.AfriatGeometry

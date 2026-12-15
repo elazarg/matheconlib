@@ -117,7 +117,6 @@ The set T specifies which unilateral departures must have small probability.
 Taking T to be the whole space imposes no restriction.
 -/
 section
-open RareGroups
 variable {T : Finset S}
 
 omit [Fintype I] [DecidableEq I] [∀ s i, Fintype (A s i)] in
@@ -130,15 +129,14 @@ theorem inactive (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
 /-- Product distribution model for isolating departures. -/
 def detector (G : Game A) (C T : Finset S) (s : S) (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0) :
     Isolation.Model (A s) (Mix A s) where
-  x := raw
+  x := id
   g := Esc G C s
   F _ a := (G.move s a).mean f
   gap x v := chance G T x v.1 v.2
-  box := raw_box
   pos := esc_nonneg _
   inactive _ := inactive f hf
-  cx i d := (continuous_mass d).comp (continuous_apply i)
-  cf _ := continuous_const
+  cx := continuous_id
+  cf := continuous_const
   cg _ := chance_cont _ _
 
 /-- Loss constraint on a joint departure. -/
@@ -148,15 +146,11 @@ def JointLoss (G : Game A) (C : Finset S) (s : S) (f : S → ℝ) (x : Mix A s) 
 theorem detect (hx : G.Stays C x) (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
     (h : ∀ a J q π, G.MinimalExit C x a J q π →
       (∀ i ∈ J, chance G T x i (a i) ≤ 0) → π.mean f < 0) : (detector G C T s f hf).Tested x := by
-  classical
-  intro L hL hm hg
-  obtain ⟨z,hz,rfl⟩ := mem_image.mp hL
-  obtain ⟨r,π,ex⟩ := minimal_coalition (hazard_zero hx) (mem_filter.mp hz).2 hm
-  change coeff (raw x) (Esc G C s) (raw x) (fun a => (G.move s a).mean f)
-    (changes (raw x) z) < 0
-  rw [minimal_coeff hm _ (inactive f hf), ← transition_mean, expect_zero ex.exit hf]
-  exact mul_neg_of_pos_of_neg ex.positive (h _ _ _ _ ex fun i hi =>
-    hg ⟨i,z i⟩ ((mem_changed _ _ i _).mpr ⟨hi,rfl⟩))
+  intro a J tr hg
+  obtain ⟨r,π,ex⟩ := minimal_coalition (x := x) (a := a) (J := J) (hazard_zero hx) tr.2.1 tr.2.2
+  change (joint (force x a J)).mean (fun a => (G.move s a).mean f) < 0
+  rw [← transition_mean, expect_zero ex.exit hf]
+  exact mul_neg_of_pos_of_neg ex.positive (h _ _ _ _ ex hg)
 
 theorem low_probe (f : S → ℝ) (hf : ∀ t ∈ C, f t = 0)
     (h : (detector G C T s f hf).Local x b) (hb : 0 < b)

@@ -199,7 +199,6 @@ applies along paths when the selected class first shrinks, by using
 the older weighted sum at the point of contraction. -/
 section
 namespace Device
-open RareGroups
 variable [∀ s i, Nonempty (A s i)]
 variable {P : Type} [MetricSpace P] {T : P → Device I S}
 variable {F : P → Mix A s → Joint A s → ℝ}
@@ -212,15 +211,14 @@ def model (ct : Varies T)
     (cf : ∀ a, Continuous (fun v : P × Mix A s => F v.1 v.2 a))
     (off : ∀ p x a, Esc G C s a = 0 → F p x a = 0) :
     Isolation.Model (A s) (P × Mix A s) where
-  x v := raw v.2
+  x := Prod.snd
   g := Esc G C s
   F v := F v.1 v.2
   gap v d := univ.sup' univ_nonempty ((T v.1).score G s v.2 d.1) - (T v.1).score G s v.2 d.1 d.2
-  box v := raw_box _
   pos := esc_nonneg _
   inactive v := off v.1 v.2
-  cx i d := (continuous_mass d).comp ((continuous_apply i).comp continuous_snd)
-  cf := cf
+  cx := continuous_snd
+  cf := continuous_pi cf
   cg d := by
     have hc := (continuous_apply d.1).comp ((ct.comp continuous_fst).score G
       (X := fun v : P × Mix A s => v.2) continuous_snd)
@@ -232,16 +230,13 @@ variable {p : P}
 
 theorem checked (hx : x ∈ (T p).Z G C s) (test : (T p).Tested G C s)
     (eq : F p = (T p).F G s) : (model ct cf off).Tested (p,x) := by
-  classical
-  intro L hL hm hg
-  obtain ⟨z,hz,rfl⟩ := mem_image.mp hL
-  obtain ⟨r,π,ex⟩ := minimal_coalition hx.2 (mem_filter.mp hz).2 hm
-  change coeff (raw x) (Esc G C s) (raw x) (F p x) (changes (raw x) z) < 0
-  rw [minimal_coeff hm _ (off p x),eq]
-  refine test x hx z _ _ _ ex (fun _ hi => (mem_filter.mp hi).2) ?_
+  intro a J tr hg
+  obtain ⟨r,π,ex⟩ := minimal_coalition (x := x) (a := a) (J := J) hx.2 tr.2.1 tr.2.2
+  change (joint (force x a J)).mean (F p x) < 0
+  rw [eq]
+  refine test x hx a _ _ _ ex tr.1 ?_
   intro i hi d
-  have he := hg ⟨i,z i⟩ ((mem_changed _ _ i _).mpr ⟨hi,rfl⟩)
-  exact (le_sup' ((T p).score G s x i) (mem_univ d)).trans (sub_nonpos.mp he)
+  exact (le_sup' ((T p).score G s x i) (mem_univ d)).trans (sub_nonpos.mp (hg i hi))
 
 theorem near {v : P × Mix A s} {e : ℝ} (h : Near ((T v.1).score G s) v.2 e) :
     (model ct cf off).Near v e := by

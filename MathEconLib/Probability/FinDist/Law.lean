@@ -295,6 +295,51 @@ theorem tilt_product (x y : ∀ i, Law (A i)) {V B : ℝ}
   have hz : z univ = y := by funext i; simp [z]
   simpa only [hz,card_univ] using bound univ
 
+/-- Fix the listed coordinates and sample the rest independently. -/
+def pin (x : ∀ i, Law (A i)) (a : ∀ i, A i) (J : Finset I) : ∀ i, Law (A i) :=
+  fun i => if i ∈ J then pointMass (a i) else x i
+
+theorem productD_pos {x : ∀ i, Law (A i)} {a : ∀ i, A i}
+    (ha : 0 < Law.mass (FinDist.productD x) a) (i : I) : 0 < (x i).mass (a i) :=
+  ((x i).pos _).lt_of_ne fun h => ha.ne' (prod_eq_zero (mem_univ i) h.symm)
+
+theorem pin_agree {x : ∀ i, Law (A i)} {a b : ∀ i, A i} {J : Finset I}
+    (hb : 0 < Law.mass (FinDist.productD (pin x a J)) b) :
+    ∀ i ∈ J, b i = a i := by
+  intro i hi
+  by_contra hn
+  have h := productD_pos hb i
+  simp [pin,hi,pointMass,hn] at h
+
+omit [Fintype I] in
+theorem pin_congr {a b : ∀ i, A i} {J K : Finset I} (h : ∀ i ∈ J, b i = a i)
+    (x : ∀ i, Law (A i)) (hk : K ⊆ J) : pin x b K = pin x a K := by
+  funext i
+  by_cases hi : i ∈ K
+  · simp [pin,hi,h _ (hk hi)]
+  simp [pin,hi]
+
+/-- Sampling a second time outside any chosen set leaves the product law unchanged. -/
+theorem mean_resample (x : ∀ i, Law (A i)) (J : Finset I) (f : (∀ i, A i) → ℝ) :
+    Law.mean (FinDist.productD x) f = Law.mean (FinDist.productD x)
+      (fun a => Law.mean (FinDist.productD (pin x a J)) f) := by
+  classical
+  have eq (b : ∀ i, A i) : Law.mean (FinDist.productD x)
+      (fun a => Law.mass (FinDist.productD (pin x a J)) b) = Law.mass (FinDist.productD x) b := by
+    let g (i : I) (d : A i) := (if i ∈ J then pointMass d else x i).mass (b i)
+    refine (independent_product x g).trans (prod_congr rfl ?_)
+    intro i _
+    by_cases hi : i ∈ J
+    · simp [g,hi,Law.mean,pointMass,eq_comm]
+      rfl
+    simp only [g,hi,↓reduceIte]
+    exact (x i).const _
+  simp only [Law.mean, mul_sum]
+  rw [sum_comm (f := fun a b => Law.mass (FinDist.productD x) a *
+    (Law.mass (FinDist.productD (pin x a J)) b * f b))]
+  refine sum_congr rfl fun b _ => ?_
+  simpa only [Law.mean,sum_mul,mul_assoc] using congrArg (· * f b) (eq b).symm
+
 /-- Continuity of an expectation when both the marginals and the integrand vary. -/
 theorem cont_product_mean {x : P → ∀ i, Law (A i)} (hx : Continuous x)
     {f : P → (∀ i, A i) → ℝ} (hf : Continuous f) :
