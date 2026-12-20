@@ -53,7 +53,7 @@ The library is organized around shared definitions and results that economic mod
 
 | Area | Selected topics |
 | --- | --- |
-| Game theory | [Strategic and Bayesian games](MathEconLib/GameTheory/), pure and mixed Nash equilibria, [Nash equilibrium under action translation](MathEconLib/GameTheory/Strategic/Basic.lean) |
+| Game theory | [Strategic and Bayesian games](MathEconLib/GameTheory/), pure and mixed Nash equilibria, [Nash equilibrium under action translation](MathEconLib/GameTheory/Strategic/Basic.lean), [uniform equilibrium in finite stochastic games](docs/UNIFORM_EQUILIBRIUM.md) |
 | Mechanism design and auctions | [Mechanisms](MathEconLib/Mechanism/), [induced strategic](MathEconLib/Mechanism/Core/Strategic.lean) and [Bayesian games](MathEconLib/Mechanism/Core/Bayesian.lean), [incentive compatibility and payment identities](MathEconLib/BidderProblem/), [revenue equivalence and auction formats](MathEconLib/Auction/) |
 | Choice and matching | [Choice functions and substitutability](MathEconLib/Choice/), [matching with contracts and stable outcomes](MathEconLib/Matching/) |
 | General equilibrium | [Finite pure-exchange equilibrium existence](MathEconLib/GeneralEquilibrium/PureExchange.lean) for continuous, convex, strongly monotone preferences and strictly positive individual endowments, allowing multivalued demand |
