@@ -5,15 +5,15 @@ Authors: MathEconLib contributors
 -/
 module
 
-public import MathEconLib.VanishingSignals.ColimitMaps
-public import MathEconLib.VanishingSignals.FullInterval
 public import MathEconLib.VanishingSignals.RankInformation
+public import MathEconLib.VanishingSignals.SequentialEntanglement
 public import MathEconLib.VanishingSignals.UniformDescent
 
 /-!
 # Vanishing signals and colimits
 
-The same shrinking public intervals have different universal properties
-for continuous and nonexpansive maps. Start with `ShrinkingInterval.five_colimits`
-and `ShrinkingInterval.observable_rank`.
+Start with `ShrinkingInterval.five_colimits` and
+`ShrinkingInterval.sequential_entanglement`. The same shrinking
+intervals allow a compatible decoder in Top and collapse to a
+point in Met. The continuous matching game detects the loss.
 -/
