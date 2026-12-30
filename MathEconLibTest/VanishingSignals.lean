@@ -192,3 +192,41 @@ end GameColimits
 
 #print axioms MathEconLib.VanishingSignals.FullInterval.reports_iff_compatible
 #print axioms MathEconLib.VanishingSignals.FullInterval.reported_range
+
+section BorelObservations
+
+open unitInterval
+
+open ShrinkingInterval in
+-- In the original question even the Borel comparison fails.
+example : ¬ PreservesColimit system.diagram (forget₂ MetCat TopCat ⋙ Borel) := by
+  intro h
+  have hi := Observation.injective_of_meas system.topColimit projection.metricColimit h
+  apply zero_ne_one (α := I)
+  exact hi (a₁ := (0 : I)) (a₂ := (1 : I)) (Subsingleton.elim (α := Unit) _ _)
+
+-- The finite subsets of a convergent sequence give
+-- different topologies with the same Borel observations.
+example :
+    let X := insert (0 : ℝ) (range fun n : ℕ ↦ 1 / ((n : ℝ) + 1))
+    ¬ PreservesColimit (FiniteSignals.diagram ↥X) (forget₂ MetCat TopCat) ∧
+      PreservesColimit (FiniteSignals.diagram ↥X) (forget₂ MetCat TopCat ⋙ Borel) ∧
+      ¬ Observation.VanishingPair (FiniteSignals.diagram ↥X) := by
+  let f (n : ℕ) := 1 / ((n : ℝ) + 1)
+  let X := insert (0 : ℝ) (range f)
+  have hf : Function.Injective f := by
+    intro i j hij
+    simp only [f, one_div, inv_inj, add_left_inj, Nat.cast_inj] at hij
+    exact hij
+  have : CompactSpace ↥X := isCompact_iff_compactSpace.mp
+    (show Tendsto f atTop (𝓝 0) from tendsto_one_div_add_atTop_nhds_zero_nat).isCompact_insert_range
+  have : Countable ↥X := ((countable_range f).insert 0).to_subtype
+  have : Infinite ↥X :=
+    ((infinite_range_of_injective hf).mono (subset_insert (0 : ℝ) (range f))).to_subtype
+  obtain ⟨ht, hm, hv, _⟩ := FiniteSignals.separation ↥X
+  exact ⟨ht, hm, hv⟩
+
+end BorelObservations
+
+#print axioms MathEconLib.VanishingSignals.Observation.preserves_meas_iff_sequential
+#print axioms MathEconLib.VanishingSignals.FiniteSignals.separation

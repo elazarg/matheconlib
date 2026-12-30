@@ -5,6 +5,7 @@ Authors: MathEconLib contributors
 -/
 module
 
+public import MathEconLib.VanishingSignals.FiniteSignals
 public import MathEconLib.VanishingSignals.MatchingPushout
 public import MathEconLib.VanishingSignals.MovingInterval
 public import MathEconLib.VanishingSignals.PriceOutcomes
@@ -27,6 +28,8 @@ it at every scale. What observations are available at the limit?
   realized equilibrium outcomes.
 * `Observation.vanishingPair_iff` and `Observation.preserves_iff_stage_pairs`
   test arbitrary filtered diagrams with compact Hausdorff Top colimit.
+* `Observation.preserves_meas_iff_sequential` gives the Borel criterion.
+  `FiniteSignals.separation` shows the role of compactness in the Top test.
 * `Rescaling.Realization.preserves_iff_exact_matching` and
   `preserves_iff_all_games` characterize preservation for compact rescalings.
 * `FullInterval.uniform_decoder` transports the actual equilibrium

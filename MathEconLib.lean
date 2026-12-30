@@ -90,6 +90,7 @@ public import MathEconLib.ForMathlib.MeasureTheory.AnalyticUniformization
 public import MathEconLib.ForMathlib.MeasureTheory.Barycenter
 public import MathEconLib.ForMathlib.MeasureTheory.BorelEmbedding
 public import MathEconLib.ForMathlib.MeasureTheory.BorelProbability
+public import MathEconLib.ForMathlib.MeasureTheory.CompactCover
 public import MathEconLib.ForMathlib.MeasureTheory.CompactSelection
 public import MathEconLib.ForMathlib.MeasureTheory.IndependentAgreement
 public import MathEconLib.ForMathlib.MeasureTheory.LikelihoodRatio
@@ -301,6 +302,7 @@ public import MathEconLib.ValueDistribution.UniformPricing
 public import MathEconLib.ValueDistribution.UniformPricingGrid
 public import MathEconLib.ValueDistribution.VirtualValue
 public import MathEconLib.VanishingSignals
+public import MathEconLib.VanishingSignals.BorelComparison
 public import MathEconLib.VanishingSignals.ColimitDescent
 public import MathEconLib.VanishingSignals.ColimitMaps
 public import MathEconLib.VanishingSignals.Collapse
@@ -311,6 +313,7 @@ public import MathEconLib.VanishingSignals.DecoderEquilibrium
 public import MathEconLib.VanishingSignals.EquilibriumComparison
 public import MathEconLib.VanishingSignals.EquilibriumDescent
 public import MathEconLib.VanishingSignals.FiberSize
+public import MathEconLib.VanishingSignals.FiniteSignals
 public import MathEconLib.VanishingSignals.FixedPlay
 public import MathEconLib.VanishingSignals.Followers
 public import MathEconLib.VanishingSignals.FreeColimit

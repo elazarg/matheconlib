@@ -8,7 +8,7 @@ A strategy responds to an observation, so it is a map **out of** the observation
 
 ## A continuous game
 
-A sender chooses $x\in[0,1]$. Two followers see $x$, choose $a,b\in[0,1]$ simultaneously, and randomize independently given $x$. All three players get $-(a-b)^2$.
+A sender chooses $x\in[0,1]$. Two followers see $x$, choose $a,b\in[0,1]$ simultaneously, and randomize independently given $x$. All three players get $-(a-b)^2$. Actions range over compact intervals and payoffs are continuous. Strategies may be Borel measurable.
 
 Take $U$ uniform on the unit interval. For $n=1,2,\ldots$ the sender plays $U/n$. After **every** choice $x$, each follower plays $s_n(x)=\min(nx,1)$. Everyone earns the maximum zero. The plans are continuous and pass the sequential test, including after unused moves. Along the same draw,
 
@@ -66,9 +66,11 @@ For compact metric labels $K$, consider a directed family of homeomorphic copies
 3. The weak limits of **compatible exact** sequential equilibrium outcomes in the matching game are exactly the equilibrium outcomes with only $X$ observed.
 4. For every public sender game with continuous payoffs and finitely many simultaneous followers with compact metric action spaces, the analogous equality holds for compatible profiles with regret tending uniformly to zero.
 
-If $q(a)=q(b)$ for $a\ne b$, choose $a$ or $b$ with probability $1/2$. The followers can match at $d(z,a)/(d(z,a)+d(z,b))$ after any label $z$. This yields a fair common bit over one fixed physical signal. In the other direction $q$ is a homeomorphism, so all plans can be read on $X$. See [the equivalences](../MathEconLib/VanishingSignals/EquilibriumComparison.lean#L65), [the passage to the limit](../MathEconLib/VanishingSignals/SequentialLimits.lean#L96) and [the modulus criterion](../MathEconLib/VanishingSignals/SequentialPreservation.lean#L58).
+If $q(a)=q(b)$ for $a\ne b$, choose $a$ or $b$ with probability $1/2$. The followers can match at $d(z,a)/(d(z,a)+d(z,b))$ after any label $z$. This yields a fair common bit over one fixed physical signal. In the other direction $q$ is a homeomorphism, so all plans can be read on $X$. See [the equivalences](../MathEconLib/VanishingSignals/EquilibriumComparison.lean#L65), [the passage to the limit](../MathEconLib/VanishingSignals/SequentialLimits.lean#L105) and [the modulus criterion](../MathEconLib/VanishingSignals/SequentialPreservation.lean#L77).
 
 For general filtered diagrams the arrows can even identify points. With compact Hausdorff Top colimit, failure of preservation is equivalent to a [two-signal test](ObservationColimits.md#finding-a-vanishing-signal). Two signals at one stage can be brought arbitrarily close by later arrows while a compatible continuous response keeps separating them. A fair lottery on that pair suffices to witness the loss of coordination. [Weak convergence](ObservationColimits.md#where-a-weak-limit-enters) additionally uses the physical coordinates of the stages.
+
+**Borel strategies can survive a loss of topology.** With countably many compact metric stages, a Hausdorff Top colimit and a compact metric colimit, the exact test for equality of matching laws is preservation by $\mathbf{Met}\to\mathbf{Meas}$. [Finite subsets of a convergent sequence](ObservationColimits.md#what-changes-if-responses-need-only-be-measurable) give different topologies with identical Borel events. For the shrinking intervals every rank maps to the same point, so both tests detect a loss.
 
 ## What if the players change the encoding?
 
@@ -116,6 +118,7 @@ open MathEconLib.VanishingSignals
 #check ShrinkingInterval.sequential_entanglement
 #print axioms ShrinkingInterval.sequential_entanglement
 #check Rescaling.Realization.preserves_iff_exact_matching
+#check Observation.preserves_meas_iff_sequential
 #check FullInterval.used_pushout
 #check FullInterval.equilibrium_colimit
 #check FullInterval.reports_iff_compatible
