@@ -54,4 +54,20 @@ example : borel system.pseudo = ⊥ ∧
     Nonempty (IsColimit system.observationCocone) :=
   ⟨trivial_borel, observable_rank.1⟩
 
+-- Exact and approximate equilibrium limits diverge on the same diagram.
+example :
+    actions uniform 0 ∈ FullInterval.realization.exactSequentialLimits (utility 0) followers ∧
+    actions uniform 0 ∈ FullInterval.realization.sequentialLimits (utility 1) followers ∧
+    actions uniform 0 ∉ FullInterval.realization.exactSequentialLimits (utility 1) followers := by
+  refine ⟨FullInterval.exact_free_rank _, FullInterval.approximate_rank zero_le_one _, fun h ↦ ?_⟩
+  rcases (FullInterval.exact_rank_iff zero_le_one _).mp h with he | ⟨r, hr⟩
+  · exact one_ne_zero he
+  exact uniform_diffuse r hr
+
+-- Exercise the general categorical criterion at the full game.
+example : FullInterval.realization.exactSequentialLimits (overPayoff I false) (overPayoff I) ≠
+    {ν | Followers.SequentialLaw (overPayoff I false) (overPayoff I) id ν 0} := by
+  have : CompactSpace Ramp.K := isCompact_iff_compactSpace.mp Ramp.compact
+  exact mt FullInterval.realization.preserves_iff_exact_matching.mpr FullInterval.not_preserved
+
 end ShrinkingSignals

@@ -85,8 +85,8 @@ theorem stage_play (μ : ProbabilityMeasure I) (n : ℕ) :
 
 /-- Use the surviving label at physical zero. At other signals the
 response is the match at one. The two rules agree at the seam. -/
-theorem split_play (μ : ProbabilityMeasure I) :
-    (game 0).model.Implements (physical (0 : I) (1 : I)) (marks μ 0) 0 := by
+theorem split_play_priced {κ : ℝ} (hk : 0 ≤ κ) (μ : ProbabilityMeasure I) :
+    (game κ).model.Implements (physical (0 : I) (1 : I)) (marks μ 0) 0 := by
   let s (z : Ramp.K) := matchAt z.val.2
   have hs : Measurable s := continuous_matchAt.measurable.comp measurable_subtype_coe.snd
   refine ⟨mem_univ _, μ.map (fiber (0 : I) (1 : I)), s, hs, ?_, fun z ↦ ?_⟩
@@ -98,7 +98,13 @@ theorem split_play (μ : ProbabilityMeasure I) :
     funext u
     rw [zero_mul]
     rfl
-  simp [s, Matching.loss]
+  rw [show s z = matchAt z.val.2 from rfl, Matching.loss, max_le_iff]
+  exact ⟨le_rfl, by
+    simpa using neg_nonpos.mpr (mul_nonneg hk (physical (0 : I) (1 : I) z).property.1)⟩
+
+theorem split_play (μ : ProbabilityMeasure I) :
+    (game 0).model.Implements (physical (0 : I) (1 : I)) (marks μ 0) 0 :=
+  split_play_priced le_rfl μ
 
 theorem play_limit (μ : ProbabilityMeasure I) :
     Tendsto (fun n ↦ Followers.realized (marks μ (width n))) atTop (𝓝 (actions μ 0)) := by

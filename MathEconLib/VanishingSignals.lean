@@ -5,15 +5,14 @@ Authors: MathEconLib contributors
 -/
 module
 
+public import MathEconLib.VanishingSignals.FullEquilibria
 public import MathEconLib.VanishingSignals.RankInformation
-public import MathEconLib.VanishingSignals.SequentialEntanglement
-public import MathEconLib.VanishingSignals.UniformDescent
 
 /-!
 # Vanishing signals and colimits
 
-Start with `ShrinkingInterval.five_colimits` and
-`ShrinkingInterval.sequential_entanglement`. The same shrinking
-intervals allow a compatible decoder in Top and collapse to a
-point in Met. The continuous matching game detects the loss.
+The example is `ShrinkingInterval.sequential_entanglement`.
+The general criterion is `Rescaling.Realization.preserves_iff_exact_matching`.
+The same matching game detects every failure of preservation among
+compact rescalings, even when only the realized action laws are tested.
 -/
