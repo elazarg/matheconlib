@@ -318,6 +318,8 @@ public import MathEconLib.VanishingSignals.FullEquilibria
 public import MathEconLib.VanishingSignals.FullInterval
 public import MathEconLib.VanishingSignals.GameCharts
 public import MathEconLib.VanishingSignals.GameColimit
+public import MathEconLib.VanishingSignals.GameComparison
+public import MathEconLib.VanishingSignals.GameReports
 public import MathEconLib.VanishingSignals.GameRescaling
 public import MathEconLib.VanishingSignals.IntervalPlay
 public import MathEconLib.VanishingSignals.LimitInterchange
@@ -349,6 +351,7 @@ public import MathEconLib.VanishingSignals.Ramp
 public import MathEconLib.VanishingSignals.RankInformation
 public import MathEconLib.VanishingSignals.RankPrice
 public import MathEconLib.VanishingSignals.RankProfiles
+public import MathEconLib.VanishingSignals.ReportedEquilibria
 public import MathEconLib.VanishingSignals.Rescaling
 public import MathEconLib.VanishingSignals.ScalePlay
 public import MathEconLib.VanishingSignals.Sender

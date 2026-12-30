@@ -112,3 +112,83 @@ example :
     (FullInterval.three_predictions 1).2.2⟩
 
 end ShrinkingSignals
+
+section Comparison
+
+open unitInterval IntervalPlay Matching
+open scoped Rescaling.StageBorel
+
+open ShrinkingInterval in
+-- The literal endpoints at the first scale give the general obstruction.
+example : Observation.VanishingPair system.diagram := by
+  let s := Observation.responses system.topCocone (ContinuousMap.id I)
+  refine ⟨s, 0, send 0 0, send 0 1, decode_send 0 0, decode_send 0 1, ?_⟩
+  exact (MetCat.colimit_eq_iff projection.metricColimit _ _).mp (show () = () from rfl)
+
+open ShrinkingInterval in
+-- The stage test sees the failure without supplying a plan on the Top colimit.
+example : ¬ ∀ (s : Observation.Decoder system.diagram) (i : ℕ) (a b : system.diagram.obj i),
+    Followers.SequentialLaw (overPayoff projection.metricCocone.pt false)
+      (overPayoff projection.metricCocone.pt) id
+      (s.report (Observation.metricLeg projection.metricCocone i) (pairLaw a b)) 0 := by
+  have : CompactSpace system.topCocone.pt := inferInstanceAs (CompactSpace I)
+  have : T2Space system.topCocone.pt := inferInstanceAs (T2Space I)
+  exact mt (Observation.preserves_iff_stage_pairs system.topColimit
+    projection.metricColimit).mpr not_preserved
+
+open FullInterval in
+example : IsPullback usedLabels collapseUsed collapseAll usedPoint ∧
+    IsPushout usedLabels collapseUsed collapseAll usedPoint :=
+  ⟨used_pullback, used_pushout⟩
+
+open FullInterval in
+-- The universal property rules out replacing the rank plan even if
+-- the physical players choose new strategies for each lottery.
+example : ¬ ∀ ρ, Followers.SequentialLaw (overPayoff I false) (overPayoff I)
+    id (matchingLaw readRank.hom ρ) 0 := by
+  intro h
+  obtain ⟨g, hg, _⟩ := (physical_plan_iff readRank.hom).mp h
+  exact rank_does_not_descend g hg
+
+end Comparison
+
+#print axioms MathEconLib.VanishingSignals.FullInterval.pushout_test
+#print axioms MathEconLib.VanishingSignals.Observation.preserves_iff_sequential
+#print axioms MathEconLib.VanishingSignals.Observation.preserves_iff_stage_pairs
+
+section GameColimits
+
+open unitInterval FullInterval Ramp IntervalPlay Matching
+
+-- Both choices give colimiting cocones. Exactly one reports the
+-- physical limits. The explicit homeomorphism uses width one half.
+example :
+    Nonempty (IsColimit costless.cocone) ∧ costless.ReportsLimit costless.cocone ∧
+    ∃ c : Cocone costless.games, c.pt = plain ∧ Nonempty (IsColimit c) ∧
+      ¬ costless.ReportsLimit c := by
+  let e := Ramp.homeomorph (Ramp.width_pos 0) (Ramp.width_lt 0)
+  exact ⟨⟨costless.gameColimit⟩, costless.reports_limit, renamedCocone e, rfl,
+    ⟨renamedColimit e⟩, renamed_not_reporting e⟩
+
+example (s : (costless.games ⋙ PublicGame.equilibria 0).sections) (i : ℕ) :
+    Tendsto (fun j ↦ gameOutcome (s.val j)) atTop
+      (𝓝 (gameOutcome ((PublicGame.equilibria 0).map (costless.cocone.ι.app i) (s.val i)))) :=
+  (reports_iff_compatible _).mp costless.reports_limit s i
+
+-- Even a game isomorphism to the physical interval changes this law.
+example (e : K ≃ₜ I) :
+    plainOutcome ((decoderLimit uniform).transport (FullInterval.rename e).hom) ≠
+      actions uniform 0 := by
+  rw [← decoder_outcome]
+  exact decoder_changes _
+
+example :
+    {ν | Followers.SequentialLaw (utility 0) followers id ν 0} ⊂
+    {ν | Followers.SequentialLaw (utility 0) followers
+      (splitSpace.physical (0 : I) (1 : I)) ν 0} :=
+  strict_laws
+
+end GameColimits
+
+#print axioms MathEconLib.VanishingSignals.FullInterval.reports_iff_compatible
+#print axioms MathEconLib.VanishingSignals.FullInterval.reported_range

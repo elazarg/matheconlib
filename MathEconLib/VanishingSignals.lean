@@ -5,9 +5,12 @@ Authors: MathEconLib contributors
 -/
 module
 
+public import MathEconLib.VanishingSignals.MatchingPushout
 public import MathEconLib.VanishingSignals.MovingInterval
 public import MathEconLib.VanishingSignals.PriceOutcomes
 public import MathEconLib.VanishingSignals.RankInformation
+public import MathEconLib.VanishingSignals.ReportedEquilibria
+public import MathEconLib.VanishingSignals.StageOutcomes
 
 /-!
 # Vanishing signals and colimits
@@ -19,10 +22,18 @@ it at every scale. What observations are available at the limit?
   compute this diagram with six choices of structure and maps.
 * `ShrinkingInterval.sequential_entanglement` gives the sequential
   equilibria, their weak limit and the failure of physical implementation.
+* `FullInterval.used_pullback` and `used_pushout` exhibit the lost
+  interval in the full game. `pushout_test` interprets it in terms of
+  realized equilibrium outcomes.
+* `Observation.vanishingPair_iff` and `Observation.preserves_iff_stage_pairs`
+  test arbitrary filtered diagrams with compact Hausdorff Top colimit.
 * `Rescaling.Realization.preserves_iff_exact_matching` and
   `preserves_iff_all_games` characterize preservation for compact rescalings.
 * `FullInterval.uniform_decoder` transports the actual equilibrium
   profiles along the legs of the game colimit.
+* `FullInterval.reports_iff_compatible` tests the legs of a game cocone
+  by weak limits of all compatible families. `renamedColimit` shows why
+  the isomorphism class of its vertex alone cannot give those limits.
 * `FullInterval.equilibrium_colimit` and `ShrinkingInterval.Price.strict`
   compare taking equilibria before and after the game colimit.
 * `FullInterval.three_predictions` distinguishes the compatible
