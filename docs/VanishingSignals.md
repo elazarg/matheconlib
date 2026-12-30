@@ -1,14 +1,17 @@
 # When a public signal vanishes, what happens to coordination?
 
-**The shrinking intervals have an interval as their colimit in Top and a point in Met.** The players can still read a common number from the first. They cannot read it from the second. In a continuous game this distinction separates two sets of sequential equilibrium outcomes.
+**The same shrinking intervals have an interval as their colimit in Top and a point in Met** with nonexpansive maps. The common signal survives in the first and disappears in the second. That difference changes which joint laws can arise in sequential equilibrium.
 
-[Read the Lean statement](../MathEconLib/VanishingSignals/SequentialEntanglement.lean#L88) · [Check the example](../MathEconLibTest/VanishingSignals.lean) · [General theorem](../MathEconLib/VanishingSignals/EquilibriumComparison.lean#L65)
+A strategy responds to an observation, so it is a map **out of** the observation space. Compatible continuous responses at all scales give a single response on the Top colimit. Can the players still follow it using only the physical signal? Exactly when the response factors through the canonical map from the Top colimit to the underlying space of the Met colimit. The decoder in this example fails that test.
+
+[Concrete Lean theorem](../MathEconLib/VanishingSignals/SequentialEntanglement.lean#L88) · [Colimits of games](#does-forming-equilibria-commute-with-a-colimit-of-games) · [Categorical proofs](ObservationColimits.md) · [Tests](../MathEconLibTest/VanishingSignals.lean)
 
 ## A continuous game
 
 A sender chooses $x\in[0,1]$. Two followers see $x$, choose $a,b\in[0,1]$ simultaneously, and randomize independently given $x$. All three players get $-(a-b)^2$.
 
 Take $U$ uniform on the unit interval. For $n=1,2,\ldots$ the sender plays $U/n$. After **every** choice $x$, each follower plays $s_n(x)=\min(nx,1)$. Everyone earns the maximum zero. The plans are continuous and pass the sequential test, including after unused moves. Along the same draw,
+
 $$
 (X_n,A_n,B_n)=(U/n,U,U)\longrightarrow (0,U,U).
 $$
@@ -37,18 +40,22 @@ The Borel sets of the zero pseudometric are just the empty set and the whole spa
 ## What about deviations?
 
 The sender can choose the whole interval at every scale. For $n\ge2$ use the graph
+
 $$
 K=(\{0\}\times[0,1])\cup([0,1]\times\{1\}),\qquad
 h_n(x,r)=(1-1/n)x+r/n.
 $$
-Each $h_n$ is a homeomorphism onto the action interval and $s_n(h_n(x,r))=r$. The arrows $h_m h_n^{-1}$ preserve the pair $(x,r)$. In units that give the horizontal arm length one, the stage distance is $|x-y|+|r-t|/(n-1)$. It decreases to $|x-y|$. The actual action used in payoffs stays within $1/n$ of $x$ on both arms.
+
+Each $h_n$ is a homeomorphism onto the action interval and $s_n(h_n(x,r))=r$. The arrows $h_m h_n^{-1}$ preserve the pair $(x,r)$. They stretch the horizontal arm in physical units. To make the arrows nonexpansive we divide the stage distance by $1-1/n$, giving that arm length one. The distance between labels is then $|x-y|+|r-t|/(n-1)$, decreasing to $|x-y|$. The actual action used in payoffs stays within $1/n$ of $x$ on both arms.
 
 | Choice set | Top colimit | Met colimit | Comparison |
 |---|---|---|---|
 | Used signals | $[0,1]$ | A point | $r\mapsto\ast$ |
 | All signals | $K$ | $[0,1]$ | $(x,r)\mapsto x$ |
 
-The first row sits inside the second by $r\mapsto(0,r)$ and $\ast\mapsto0$. [Lean checks that the square commutes](../MathEconLib/VanishingSignals/UsedSignals.lean#L67). The [decoder equilibrium](../MathEconLib/VanishingSignals/DecoderEquilibrium.lean#L114) transports the actual sender lottery and both complete response plans to a single profile on $K$. Its lottery is the law of $(0,U)$ and its plan at $(x,r)$ is to match at $r$.
+The first row sits inside the second by $r\mapsto(0,r)$ and $\ast\mapsto0$. This [commuting square](ObservationColimits.md#the-square-in-the-example) is both a **pullback** and a **pushout**. The missing interval is precisely the fiber over zero. Collapsing it gives the entire physical space. A plan on $K$ passes to the physical space exactly when it gives a single answer on that fiber.
+
+The [decoder equilibrium](../MathEconLib/VanishingSignals/DecoderEquilibrium.lean#L114) transports the sender lottery and both complete response plans to one profile on $K$. Its lottery is the law of $(0,U)$ and its plan at $(x,r)$ is to match at $r$. Even allowing different physical strategies for each sender lottery leads to the [same test on the fiber](../MathEconLib/VanishingSignals/MatchingPushout.lean#L50).
 
 ## How general is the answer?
 
@@ -60,6 +67,8 @@ For compact metric labels $K$, consider a directed family of homeomorphic copies
 4. For every public sender game with continuous payoffs and finitely many simultaneous followers with compact metric action spaces, the analogous equality holds for compatible profiles with regret tending uniformly to zero.
 
 If $q(a)=q(b)$ for $a\ne b$, choose $a$ or $b$ with probability $1/2$. The followers can match at $d(z,a)/(d(z,a)+d(z,b))$ after any label $z$. This yields a fair common bit over one fixed physical signal. In the other direction $q$ is a homeomorphism, so all plans can be read on $X$. See [the equivalences](../MathEconLib/VanishingSignals/EquilibriumComparison.lean#L65), [the passage to the limit](../MathEconLib/VanishingSignals/SequentialLimits.lean#L96) and [the modulus criterion](../MathEconLib/VanishingSignals/SequentialPreservation.lean#L58).
+
+For general filtered diagrams the arrows can even identify points. With compact Hausdorff Top colimit, failure of preservation is equivalent to a [two-signal test](ObservationColimits.md#finding-a-vanishing-signal). Two signals at one stage can be brought arbitrarily close by later arrows while a compatible continuous response keeps separating them. A fair lottery on that pair suffices to witness the loss of coordination. [Weak convergence](ObservationColimits.md#where-a-weak-limit-enters) additionally uses the physical coordinates of the stages.
 
 ## What if the players change the encoding?
 
@@ -79,7 +88,9 @@ For the last row send $(1-w)x+wU$ with $w=1/n$ and recover $U$ by subtracting $(
 
 **For the costless game and the specified game arrows, yes.** A [game arrow](../MathEconLib/VanishingSignals/PublicGame.lean#L63) sends observations forward and reads them back by a measurable left inverse. It preserves feasibility and bounds the loss at every target deviation by the loss at its readout, for every profile. Thus it transports a sender lottery forward and a response plan by composition with the readout. The quotient identifying different labels has no such left inverse. The result therefore makes no assertion of commutation for arbitrary categories of games.
 
-In the costless game the changes of scale simply rename observations and leave all losses unchanged. The [game colimit](../MathEconLib/VanishingSignals/FreeColimit.lean#L75) retains $K$, and the exact equilibrium functor preserves it. This is compatible with failure of the metric comparison above. The two functors answer different questions.
+Changes of scale rename observations and leave all losses unchanged. The [game colimit](../MathEconLib/VanishingSignals/FreeColimit.lean#L75) retains $K$, and the exact equilibrium functor preserves it.
+
+**Which game colimits give the correct physical predictions?** In this costless example, a game cocone gives the weak limit of every compatible family of exact equilibria precisely when its legs report the limiting physical choices. [Lean proves both directions](../MathEconLib/VanishingSignals/ReportedEquilibria.lean#L155). To see why the legs matter, $K$ is homeomorphic to an interval. Renaming its points can make the physical game itself the vertex of a colimiting cocone. That renaming sends different ranks to different points, while their actual physical choices all tend to zero. [The resulting joint laws differ](ObservationColimits.md#why-the-legs-of-a-game-colimit-matter).
 
 **A positive price separates the two orders of taking limits.** On the used intervals charge the sender $\kappa x$ with $\kappa>0$. At every finite scale exact play requires $x=0$. In the observation game every rank costs zero. For a rank lottery $R$ at scale $n$, sender regret is $\kappa\mathbb E[R]/n$. Thus the uniform diagonal is attainable at every fixed positive tolerance eventually, and absent from the colimit of the exact outcomes. [The functor calculation](../MathEconLib/VanishingSignals/PriceInterchange.lean#L117) and [the outcome calculation](../MathEconLib/VanishingSignals/PriceOutcomes.lean#L114) use the price alone for the sender. [The full interval result](../MathEconLib/VanishingSignals/FullEquilibria.lean#L131) also includes the sender's mismatch loss.
 
@@ -105,5 +116,7 @@ open MathEconLib.VanishingSignals
 #check ShrinkingInterval.sequential_entanglement
 #print axioms ShrinkingInterval.sequential_entanglement
 #check Rescaling.Realization.preserves_iff_exact_matching
+#check FullInterval.used_pushout
 #check FullInterval.equilibrium_colimit
+#check FullInterval.reports_iff_compatible
 ```
