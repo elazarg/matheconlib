@@ -5,14 +5,24 @@ Authors: MathEconLib contributors
 -/
 module
 
-public import MathEconLib.VanishingSignals.FullEquilibria
+public import MathEconLib.VanishingSignals.DecoderEquilibrium
+public import MathEconLib.VanishingSignals.PriceOutcomes
 public import MathEconLib.VanishingSignals.RankInformation
 
 /-!
 # Vanishing signals and colimits
 
-The example is `ShrinkingInterval.sequential_entanglement`.
-The general criterion is `Rescaling.Realization.preserves_iff_exact_matching`.
-The same matching game detects every failure of preservation among
-compact rescalings, even when only the realized action laws are tested.
+The sender transmits a uniform draw `U` as `U/n`. Both followers decode
+it at every scale. What observations are available at the limit?
+
+* `ShrinkingInterval.five_colimits` and `ShrinkingInterval.observable_rank`
+  compute this diagram with six choices of structure and maps.
+* `ShrinkingInterval.sequential_entanglement` gives the sequential
+  equilibria, their weak limit and the failure of physical implementation.
+* `Rescaling.Realization.preserves_iff_exact_matching` and
+  `preserves_iff_all_games` characterize preservation for compact rescalings.
+* `FullInterval.uniform_decoder` transports the actual equilibrium
+  profiles along the legs of the game colimit.
+* `FullInterval.equilibrium_colimit` and `ShrinkingInterval.Price.strict`
+  compare taking equilibria before and after the game colimit.
 -/

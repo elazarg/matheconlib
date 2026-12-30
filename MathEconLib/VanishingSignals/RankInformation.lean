@@ -5,7 +5,6 @@ Authors: MathEconLib contributors
 -/
 module
 
-
 public import MathEconLib.VanishingSignals.MeasurableColimit
 public import MathEconLib.VanishingSignals.ShrinkingInterval
 

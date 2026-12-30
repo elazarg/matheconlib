@@ -70,4 +70,33 @@ example : FullInterval.realization.exactSequentialLimits (overPayoff I false) (o
   have : CompactSpace Ramp.K := isCompact_iff_compactSpace.mp Ramp.compact
   exact mt FullInterval.realization.preserves_iff_exact_matching.mpr FullInterval.not_preserved
 
+-- Equilibria commute with this game colimit even though observations
+-- on the metric quotient cannot support the uniform equilibrium law.
+example :
+    PreservesColimit FullInterval.costless.games (PublicGame.equilibria 0) ∧
+      ¬ PreservesColimit FullInterval.system.diagram (forget₂ MetCat TopCat) :=
+  ⟨FullInterval.equilibrium_colimit.2.1, FullInterval.not_preserved⟩
+
+-- Check the class of the original strategies in the equilibrium colimit.
+example (n : ℕ) :
+    (PublicGame.equilibria 0).map (FullInterval.costless.cocone.ι.app n)
+      (FullInterval.decoderAt uniform n) = FullInterval.decoderLimit uniform ∧
+    FullInterval.costless.outcome (FullInterval.decoderLimit uniform) = actions uniform 0 :=
+  ⟨FullInterval.transport_decoder _ _, FullInterval.decoder_outcome _⟩
+
+-- All positive tolerances work, yet the canonical map misses points at zero.
+example :
+    (∀ ε > 0, PreservesColimit (Price.decreasing 1).games (PublicGame.equilibria ε)) ∧
+      ¬ Function.Surjective
+        (colimitLimToLimitColim (PublicGame.regretDiagram (Price.decreasing 1).games 0)) := by
+  obtain ⟨_, _, h, _, _, hs⟩ := Price.strict one_pos
+  exact ⟨h, hs⟩
+
+-- Substituting a different profile cannot recover the missing outcome.
+example : actions uniform 0 ∈ range ((Price.decreasing 1).outcome (ε := 0)) ∧
+    ¬ ∃ p : (Price.decreasing 1).cocone.pt.Profile 0,
+      PublicGame.Attained (Price.decreasing 1).cocone p ∧
+        (Price.decreasing 1).outcome p = actions uniform 0 :=
+  Price.missed_uniform one_pos
+
 end ShrinkingSignals
