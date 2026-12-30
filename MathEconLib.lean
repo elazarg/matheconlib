@@ -326,6 +326,7 @@ public import MathEconLib.VanishingSignals.Matching
 public import MathEconLib.VanishingSignals.MatchingDescent
 public import MathEconLib.VanishingSignals.MatchingLaws
 public import MathEconLib.VanishingSignals.MatchingObservations
+public import MathEconLib.VanishingSignals.MatchingPushout
 public import MathEconLib.VanishingSignals.MatchingSeparation
 public import MathEconLib.VanishingSignals.MeasurableColimit
 public import MathEconLib.VanishingSignals.MetricColimit
@@ -365,6 +366,7 @@ public import MathEconLib.VanishingSignals.ThreeLimits
 public import MathEconLib.VanishingSignals.Tolerance
 public import MathEconLib.VanishingSignals.UniformDescent
 public import MathEconLib.VanishingSignals.UsedSignals
+public import MathEconLib.VanishingSignals.VanishingFiber
 public import MathEconLib.VanishingSignals.VanishingPair
 public import MathEconLib.Welfare
 public import MathEconLib.Welfare.Choice
