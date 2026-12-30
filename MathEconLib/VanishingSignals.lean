@@ -5,7 +5,7 @@ Authors: MathEconLib contributors
 -/
 module
 
-public import MathEconLib.VanishingSignals.DecoderEquilibrium
+public import MathEconLib.VanishingSignals.MovingInterval
 public import MathEconLib.VanishingSignals.PriceOutcomes
 public import MathEconLib.VanishingSignals.RankInformation
 
@@ -25,4 +25,9 @@ it at every scale. What observations are available at the limit?
   profiles along the legs of the game colimit.
 * `FullInterval.equilibrium_colimit` and `ShrinkingInterval.Price.strict`
   compare taking equilibria before and after the game colimit.
+* `FullInterval.three_predictions` distinguishes the compatible
+  families from sequences of freely chosen continuous plans.
+
+See [the short guide](https://github.com/elazarg/matheconlib/blob/vanishing-signals/docs/VanishingSignals.md)
+for the game, proofs and choices of morphisms.
 -/

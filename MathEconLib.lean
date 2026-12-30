@@ -88,11 +88,13 @@ public import MathEconLib.ForMathlib.MeasureTheory
 public import MathEconLib.ForMathlib.MeasureTheory.AnalyticNullMeasurable
 public import MathEconLib.ForMathlib.MeasureTheory.AnalyticUniformization
 public import MathEconLib.ForMathlib.MeasureTheory.Barycenter
+public import MathEconLib.ForMathlib.MeasureTheory.BorelEmbedding
 public import MathEconLib.ForMathlib.MeasureTheory.BorelProbability
 public import MathEconLib.ForMathlib.MeasureTheory.CompactSelection
 public import MathEconLib.ForMathlib.MeasureTheory.IndependentAgreement
 public import MathEconLib.ForMathlib.MeasureTheory.LikelihoodRatio
 public import MathEconLib.ForMathlib.MeasureTheory.ReplaceCoordinate
+public import MathEconLib.ForMathlib.MeasureTheory.Sampling
 public import MathEconLib.ForMathlib.MeasureTheory.StochasticDominance
 public import MathEconLib.ForMathlib.MeasureTheory.UniformPushforward
 public import MathEconLib.ForMathlib.MeasureTheory.VonNeumannSelection
@@ -307,6 +309,7 @@ public import MathEconLib.VanishingSignals.CrediblePayoffs
 public import MathEconLib.VanishingSignals.DecoderEquilibrium
 public import MathEconLib.VanishingSignals.EquilibriumComparison
 public import MathEconLib.VanishingSignals.EquilibriumDescent
+public import MathEconLib.VanishingSignals.FiberSize
 public import MathEconLib.VanishingSignals.FixedPlay
 public import MathEconLib.VanishingSignals.Followers
 public import MathEconLib.VanishingSignals.FreeColimit
@@ -326,6 +329,7 @@ public import MathEconLib.VanishingSignals.MatchingSeparation
 public import MathEconLib.VanishingSignals.MeasurableColimit
 public import MathEconLib.VanishingSignals.MetricColimit
 public import MathEconLib.VanishingSignals.Mixture
+public import MathEconLib.VanishingSignals.MovingInterval
 public import MathEconLib.VanishingSignals.Outcomes
 public import MathEconLib.VanishingSignals.PreservationTest
 public import MathEconLib.VanishingSignals.PriceInterchange
@@ -353,6 +357,7 @@ public import MathEconLib.VanishingSignals.ShrinkingInterval
 public import MathEconLib.VanishingSignals.Split
 public import MathEconLib.VanishingSignals.StrategicEntanglement
 public import MathEconLib.VanishingSignals.TestFunction
+public import MathEconLib.VanishingSignals.ThreeLimits
 public import MathEconLib.VanishingSignals.Tolerance
 public import MathEconLib.VanishingSignals.UniformDescent
 public import MathEconLib.VanishingSignals.UsedSignals

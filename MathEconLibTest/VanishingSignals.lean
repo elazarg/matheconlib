@@ -99,4 +99,16 @@ example : actions uniform 0 ∈ range ((Price.decreasing 1).outcome (ε := 0)) �
         (Price.decreasing 1).outcome p = actions uniform 0 :=
   Price.missed_uniform one_pos
 
+-- The given arrows can carry a random rank at zero. Choosing a new
+-- encoding at each scale works even at the opposite endpoint.
+example :
+    diagonalAt (0 : I) uniform ∈
+      FullInterval.realization.exactSequentialLimits (utility 0) followers ∧
+    diagonalAt (1 : I) uniform ∉
+      FullInterval.realization.exactSequentialLimits (utility 0) followers ∧
+    FullInterval.ContinuousLimit (diagonalAt (1 : I) uniform) :=
+  ⟨(FullInterval.three_predictions 0).2.1.mpr rfl,
+    mt (FullInterval.three_predictions 1).2.1.mp one_ne_zero,
+    (FullInterval.three_predictions 1).2.2⟩
+
 end ShrinkingSignals
