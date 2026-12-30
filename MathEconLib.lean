@@ -115,6 +115,7 @@ public import MathEconLib.ForMathlib.Quasiconvex
 public import MathEconLib.ForMathlib.Schauder
 public import MathEconLib.ForMathlib.StochasticOrder
 public import MathEconLib.ForMathlib.Topology.MetricSpace.CoverMax
+public import MathEconLib.ForMathlib.Topology.MetricSpace.FilteredColimit
 public import MathEconLib.ForMathlib.Topology.MetricSpace.MeasurablePseudoMetric
 public import MathEconLib.ForMathlib.Topology.MetricSpace.MetricReflection
 public import MathEconLib.ForMathlib.Topology.MetricSpace.Nonexpanding
@@ -330,7 +331,9 @@ public import MathEconLib.VanishingSignals.MeasurableColimit
 public import MathEconLib.VanishingSignals.MetricColimit
 public import MathEconLib.VanishingSignals.Mixture
 public import MathEconLib.VanishingSignals.MovingInterval
+public import MathEconLib.VanishingSignals.ObservationComparison
 public import MathEconLib.VanishingSignals.Outcomes
+public import MathEconLib.VanishingSignals.PairEquilibrium
 public import MathEconLib.VanishingSignals.PreservationTest
 public import MathEconLib.VanishingSignals.PriceInterchange
 public import MathEconLib.VanishingSignals.PriceOutcomes
@@ -355,12 +358,14 @@ public import MathEconLib.VanishingSignals.SequentialPreservation
 public import MathEconLib.VanishingSignals.SequentialProfile
 public import MathEconLib.VanishingSignals.ShrinkingInterval
 public import MathEconLib.VanishingSignals.Split
+public import MathEconLib.VanishingSignals.StageOutcomes
 public import MathEconLib.VanishingSignals.StrategicEntanglement
 public import MathEconLib.VanishingSignals.TestFunction
 public import MathEconLib.VanishingSignals.ThreeLimits
 public import MathEconLib.VanishingSignals.Tolerance
 public import MathEconLib.VanishingSignals.UniformDescent
 public import MathEconLib.VanishingSignals.UsedSignals
+public import MathEconLib.VanishingSignals.VanishingPair
 public import MathEconLib.Welfare
 public import MathEconLib.Welfare.Choice
 public import MathEconLib.Welfare.Pareto
